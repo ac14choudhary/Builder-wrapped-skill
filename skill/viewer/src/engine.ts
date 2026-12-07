@@ -23,6 +23,31 @@ const SCENE_BG: Record<number, SceneBg> = {
   8: { base: [16, 10, 9], blobs: [bb(BC.ember, .5, .52, .32, 1.0, .05, .05, 14, 0), bb(BC.amber, .5, .52, .07, .5, .04, .04, 12, 1), bb(BC.rose, .15, .1, .12, .22, .05, .05, 25, 2)], glow: { x: .5, y: .52, R: 0, w: .34, i: .26, c: [255, 214, 170], ax: .03, ay: .03, per: 14, ph: 0 }, ov: { mode: "diffuse", cell: 3, th: .30, gain: 1.3, gap: 0, flow: 0 } },
   9: { light: true, base: [244, 239, 230], blobs: [bb(BC.re, .25, .30, .30, .55, .08, .07, 24, 0), bb(BC.rt, .8, .75, .26, .45, .07, .07, 28, 1.4), bb(BC.rb, .7, .18, .20, .55, .06, .06, 22, 2.5)], glow: null, ov: { mode: "bayer", cell: 7, th: .18, gain: 1.3, gap: 2, inv: true, flow: 0 } },
 };
+// Legibility grade for the dark scenes. Every line of story text is light on the field, so the field's luminance
+// is held under the level where that text keeps WCAG AA contrast (G_MAX leaves room for the grain, which lifts
+// 12 px patches by about 0.01). Nothing is laid behind the text: bright light is compressed with a soft knee, and
+// the more a colour is compressed the deeper it gets (warm light leans toward ember as it dims, and everything
+// gains saturation), so the glows stay colour rather than turning grey. The ASCII and dither overlay still reads
+// the ungraded field, so its glyphs keep their light; it stays clear of text through the knock-out rects.
+const G_KNEE = 0.05, G_MAX = 0.1, G_SAT = 1.2, G_WARM = 0.6;
+const G_LIN = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const v = i / 1023; G_LIN[i] = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }
+const G_ENC = new Uint8ClampedArray(4096); for (let i = 0; i < 4096; i++) { const v = i / 4095; G_ENC[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }
+function gradeInto(buf: Float32Array, d: Uint8ClampedArray) {
+  const span = G_MAX - G_KNEE;
+  for (let p = 0, q = 0; p < buf.length; p += 3, q += 4) {
+    let R = G_LIN[(buf[p] * 1023 + 0.5) | 0], G = G_LIN[(buf[p + 1] * 1023 + 0.5) | 0], B = G_LIN[(buf[p + 2] * 1023 + 0.5) | 0];
+    const Y = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+    if (Y > G_KNEE) {
+      const Yt = G_KNEE + span * (1 - Math.exp(-(Y - G_KNEE) / span)); const k = Yt / Y, c = 1 - k;
+      R *= k; G *= k; B *= k;
+      if (R > G && G > B) G -= (G - B) * G_WARM * c * Math.min(1, (4 * (R - G)) / (R - B)); // yellow → amber → ember
+      const Y1 = 0.2126 * R + 0.7152 * G + 0.0722 * B, sat = 1 + G_SAT * c;
+      R = Math.max(0, Y1 + (R - Y1) * sat); G = Math.max(0, Y1 + (G - Y1) * sat); B = Math.max(0, Y1 + (B - Y1) * sat);
+      const Y2 = 0.2126 * R + 0.7152 * G + 0.0722 * B; if (Y2 > 0) { const f = Yt / Y2; R *= f; G *= f; B *= f; }
+    }
+    d[q] = G_ENC[Math.min(4095, (R * 4095 + 0.5) | 0)]; d[q + 1] = G_ENC[Math.min(4095, (G * 4095 + 0.5) | 0)]; d[q + 2] = G_ENC[Math.min(4095, (B * 4095 + 0.5) | 0)]; d[q + 3] = 255;
+  }
+}
 const bgSS = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bgShoulder = (v: number) => (v < 0.68 ? v : 0.68 + 0.22 * (1 - Math.exp(-(v - 0.68) / 0.22)));
 
@@ -96,7 +121,8 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
     const camt = (x: number, y: number) => { if (!ps) return aG; const R = (t - ps.t0) * ps.v; const q = bgSS(0, 1, (R - Math.hypot(x - ps.x, y - ps.y)) / 120 + 0.15); return Math.max(aG, q); };
     bgField(buf, W, H, t, S, cw / chh);
     const d = img.data;
-    for (let p = 0, q = 0; p < buf.length; p += 3, q += 4) { d[q] = buf[p] * 255; d[q + 1] = buf[p + 1] * 255; d[q + 2] = buf[p + 2] * 255; d[q + 3] = 255; }
+    if (S.light) { for (let p = 0, q = 0; p < buf.length; p += 3, q += 4) { d[q] = buf[p] * 255; d[q + 1] = buf[p + 1] * 255; d[q + 2] = buf[p + 2] * 255; d[q + 3] = 255; } }
+    else gradeInto(buf, d);
     sctx.putImageData(img, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(small, 0, 0, cw, chh);
@@ -171,7 +197,7 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
     // grain last, refreshed at 24 fps
     const gi = Math.floor(t * 24);
     if (gi !== lastGrain) { lastGrain = gi; grainI = gi % grains.length; grainOx = Math.random() * 256; grainOy = Math.random() * 256; }
-    ctx.globalAlpha = S.light ? 0.6 : 1; ctx.globalCompositeOperation = "overlay"; const pat = grains[grainI];
+    ctx.globalAlpha = 0.6; ctx.globalCompositeOperation = "overlay"; const pat = grains[grainI]; // 0.6: the graded field is mostly mid-tones, where overlay grain is strongest
     if (pat) { ctx.setTransform(1, 0, 0, 1, -grainOx, -grainOy); ctx.fillStyle = pat; ctx.fillRect(grainOx, grainOy, canvas.width, canvas.height); }
     ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
@@ -214,7 +240,7 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
     const grow = burstK < 0 || reduced ? 1 : 1 + burstK * 1.1;
     const P = shown; const e = P * P * (3 - 2 * P); const rIdle = 64, rMax = 150;
     const R = (rIdle + (rMax - rIdle) * e) * grow; const dens = (0.2 + 0.8 * e);
-    const T = reduced ? 0 : t; const s = 6;
+    const T = reduced ? 0 : t; const s = 6; const laneW = prog > 0.01 ? 46 : 70, laneH = prog > 0.01 ? 20 : 12;
     if (orbA > 0.01) {
       // soft ember bloom behind the dither
       ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(FX_CX, FX_CY, 0, FX_CX, FX_CY, R * 1.5); g.addColorStop(0, `rgba(255,107,61,${0.28 * dens * orbA})`); g.addColorStop(0.55, `rgba(255,150,80,${0.1 * dens * orbA})`); g.addColorStop(1, "rgba(255,107,61,0)");
@@ -225,8 +251,9 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
         const x = i * s + s / 2, y = j * s + s / 2; const dx = x - FX_CX, dy = y - FX_CY; const d = Math.hypot(dx, dy); const ang = Math.atan2(dy, dx);
         const rr = R * (1 + 0.1 * Math.sin(ang * 3 + T * 1.3) + 0.06 * Math.sin(ang * 5 - T * 2.1) + 0.05 * Math.sin(d * 0.06 - T * 2.4));
         let f = 1 - d / rr; if (f <= 0) continue; f = Math.pow(f, 0.75);
-        const hole = bgSS(30, 62, d); // quiet centre so the label stays readable
-        const v = (f * (0.55 + 0.9 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * f) * (0.35 + 0.65 * hole);
+        const hole = bgSS(30, 62, d); // quiet centre
+        const lane = bgSS(4, 24, Math.hypot(Math.max(0, Math.abs(dx) - laneW), Math.max(0, Math.abs(dy) - laneH))); // and a clear lane where the label or the percentage sits, so no text is ever on a glyph
+        const v = (f * (0.55 + 0.9 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * f) * (0.35 + 0.65 * hole) * lane;
         const thr = BG_BAYER[(j & 3) * 4 + (i & 3)]; if (v <= thr) continue;
         const cc = f < 0.28 ? COL[(fxHash(i, j) < 0.5) ? 1 : 3] : COL[0]; const a = Math.min(1, 0.25 + f * 1.1) * orbA;
         if (f < 0.3) { ctx.globalAlpha = a * 0.9; ctx.fillStyle = lift(cc, 0.35); ctx.fillText(fxHash(i + 3, j + 7) < 0.5 ? "0" : "1", x, y); }

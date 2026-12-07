@@ -129,7 +129,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     const p1 = argmax(langMonths[l1]), p2 = argmax(langMonths[l2]);
     const monthAll = (i) => C.filter((c) => c.month === keys[i] && c.lang).length;
     ridgeLine = p1 === p2 ? `${l1} and ${l2} both peaked in ${MONTH(p1)}.` : p2 < p1 ? `${l2} in ${MONTH(p2)}. ${l1} by ${MONTH(p1)}.` : `${l1} in ${MONTH(p1)}. ${l2} by ${MONTH(p2)}.`;
-    ridgeSub = p1 === p2 ? `${MONTH(p1)}: ${langMonths[l1][p1]} commits in ${l1}, ${langMonths[l2][p2]} in ${l2}.` : `${MONTH(p2)}: ${langMonths[l2][p2]} of ${monthAll(p2)} commits in ${l2}. ${MONTH(p1)}: ${langMonths[l1][p1]} in ${l1}.`;
+    ridgeSub = p1 === p2 ? `${MONTH(p1)}: ${fmt(langMonths[l1][p1])} commits in ${l1}, ${fmt(langMonths[l2][p2])} in ${l2}.` : `${MONTH(p2)}: ${fmt(langMonths[l2][p2])} of ${fmt(monthAll(p2))} commits in ${l2}. ${MONTH(p1)}: ${fmt(langMonths[l1][p1])} in ${l1}.`;
   }
   const langShare = langTop[0] ? pct(langTop[0][1], langTotal) : 0;
   const ridgeLabels = keys.map((k, i) => { const m = MONTHS[Number(k.slice(5)) - 1]; return i % 3 === 0 ? m.slice(0, 3).toUpperCase() : m[0]; });

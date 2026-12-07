@@ -5,7 +5,7 @@ const NOUN: Record<string, string> = { shapeshifter: "shapeshifter", sparkplug: 
 const IMG = (src: string, alt: string) => (src ? <img src={src} alt={alt} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null);
 async function paintCard(): Promise<CardSlotProps> {
   const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement } };
-  await Promise.all(CARD_FONTS.map(async ([fam, style, weight, b64]) => { try { const f = new FontFace(fam, `url(data:font/woff;base64,${b64})`, { style, weight }); (document.fonts as unknown as { add: (x: FontFace) => void }).add(await f.load()); } catch { /* falls back to system fonts */ } }));
+  await Promise.all(CARD_FONTS.map(async ([fam, style, weight, b64]) => { try { const f = new FontFace(fam, `url(data:font/woff2;base64,${b64})`, { style, weight }); (document.fonts as unknown as { add: (x: FontFace) => void }).add(await f.load()); } catch { /* falls back to system fonts */ } }));
   const card = BWD.card, art = BWD.art || {};
   const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = art[src] || src; });
   const views: (number | string)[] = card.art.length > 1 ? [0, 1, "stats"] : [0, "stats"];

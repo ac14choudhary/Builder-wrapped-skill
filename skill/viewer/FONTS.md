@@ -1,6 +1,6 @@
 # Fonts
 
-The page embeds subsets of these fonts (in `src/fonts.gen.ts`, `src/cardfonts.gen.ts` and `dist/app.js`). Each is licensed under the SIL Open Font License 1.1, copied below.
+The page embeds subsets of these fonts (in `src/fonts.gen.ts`, `src/cardfonts.gen.ts` and `dist/app.js`), as WOFF2 covering Latin-1, Latin Extended-A and common punctuation and arrows. `tools/subset-story-fonts.py` and `tools/subset-fonts.py` make them (they need fonttools and brotli). Each font is licensed under the SIL Open Font License 1.1, copied below.
 
 - **Inter (story text)**: Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter)
 - **Geist Mono (story labels)**: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)

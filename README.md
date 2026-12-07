@@ -39,6 +39,10 @@ Claude Code: `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-
 
 The story has about 24 frames: your year's total against the years before, the month it took off, where your work runs, your flagship and new repos, lines from your own commits, the dates of your tour, your busiest day, longest streak and late nights, the hour you ship, your languages, the agents and AI tools you built with, and your builder type. It ends on a card: eight roles (Shapeshifter, Sparkplug, Captain, Architect, Perfectionist, Maestro, Headliner, Tag Team) in four rhythms (Weekender, Night Owl, Early Bird, Metronome), with Kit the fox on the front and your stats on the back.
 
+## Accessibility
+
+The story works with a keyboard (Space or Enter starts, arrows move between frames, Space or the pause button stops the timer), with a screen reader (each frame is announced, and numbers and charts are read as text), and with reduced motion. Long names and accented letters fit, and story text is checked against WCAG AA contrast on every frame.
+
 ## Limits
 
 - It sees one computer. Repos you never cloned here are missing, unless you sign in to GitHub (the scan lists them so you can clone them and run again).
