@@ -45,4 +45,6 @@ The story has about 24 frames: your year's total against the years before, the m
 - AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`; the scan tells you when that applies.
 - Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs; their commits still count.
 
-The fonts the page embeds are under the SIL Open Font License; see [skill/viewer/FONTS.md](skill/viewer/FONTS.md).
+## Licence
+
+The code is MIT ([LICENSE](LICENSE)). The fonts the page embeds are under the SIL Open Font License ([skill/viewer/FONTS.md](skill/viewer/FONTS.md)). Kit the fox, the art in `skill/viewer/art/`, isn't covered by the MIT licence: it's © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way the tool does, in your own Builder Wrapped and the card images you save and share.
