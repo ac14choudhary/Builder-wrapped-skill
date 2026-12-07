@@ -23,7 +23,7 @@ const TS: Record<string, CSSProperties> = {
 };
 const WB = { textWrap: "balance" } as unknown as CSSProperties; const WP = { textWrap: "pretty" } as unknown as CSSProperties; // headings balance, body avoids orphans
 const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:51 PM" together
-const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFD2BE" /* and under 24 px: light enough for 4.5:1 on the brightest glow */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
+const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const SW = 390, SH = 844, M = 32;
 
@@ -83,7 +83,7 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
   return <>{out}</>;
 }
 
-type FxCtl = { hold: (p: number) => void; burst: () => void };
+type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
 type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean };
 type CardSlotProps = { front: string; views: string[]; back: string; renderImg: (src: string, alt: string) => ReactNode };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
@@ -145,6 +145,11 @@ function FrameCompile(c: FrameCtx) {
   const ri = Math.min(D.repoNames.length - 1, Math.floor(prog * D.repoNames.length));
   const cells = 20, filled = Math.round(prog * cells); const burst = done.current;
   const RING = 156, RL = 2 * Math.PI * RING;
+  // the orb keeps a clearing the size of the words at its centre (the largest they have been, so it never shrinks under them)
+  const mid = useRef<HTMLSpanElement | null>(null); const pk = useRef({ w: 0, h: 0 });
+  useEffect(() => { const el = mid.current; if (!el) return;
+    const ro = new ResizeObserver(() => { pk.current = { w: Math.max(pk.current.w, el.offsetWidth / 2), h: Math.max(pk.current.h, el.offsetHeight / 2) }; c.fx.pocket(pk.current.w, pk.current.h); });
+    ro.observe(el); return () => ro.disconnect(); }, []);
   const down = (e: { stopPropagation: () => void; preventDefault: () => void }) => { e.stopPropagation(); e.preventDefault(); holding.current = true; auto.current = true; };
   const up = (e: { stopPropagation: () => void }) => { e.stopPropagation(); holding.current = false; };
   return <Shell>
@@ -156,9 +161,11 @@ function FrameCompile(c: FrameCtx) {
           <circle cx={160} cy={160} r={RING} fill="none" stroke="rgba(244,237,228,0.14)" strokeWidth={1.5} strokeDasharray="1 7" strokeLinecap="round" />
           <circle cx={160} cy={160} r={RING} fill="none" stroke={INK.ember} strokeWidth={3} strokeLinecap="round" strokeDasharray={`${RL * prog} ${RL}`} transform="rotate(-90 160 160)" />
         </svg>
-        <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: INK.paper }}>
-          {prog > 0.01 ? <span style={{ ...TS.stat, fontSize: 32, lineHeight: "40px", letterSpacing: "-0.02em", textShadow: "0 0 12px rgba(14,13,18,0.7)" }}>{Math.round(prog * 100)}%</span>
-            : <span style={{ ...TS.label, fontSize: 16, lineHeight: "20px", color: INK.paper }}>Tap to start</span>}
+        <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", alignItems: "center", justifyContent: "center", color: INK.paper }}>
+          <span ref={mid} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
+            {prog > 0.01 ? <span style={{ ...TS.stat, fontSize: 32, lineHeight: "40px", letterSpacing: "-0.02em" }}>{Math.round(prog * 100)}%</span>
+              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>Tap</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>to start</span></>}
+          </span>
         </span>
       </button>
     </Fade>
@@ -538,9 +545,13 @@ function BuilderWrappedStory(props: ProtoProps) {
   // background + progress loop
   useEffect(() => { const c = cv.current; if (!c) return; const e = createBgEngine(c, F_MONO, reduced); eng.current = e; e.setScene(FRAMES[idxRef.current].scene, null); if (idxRef.current === 0) e.setOv(0.12, 0.5, true);
     const fx = fxc.current ? createFx(fxc.current, F_MONO, reduced) : null; fxr.current = fx;
-    let raf = 0; let last = performance.now(); let lastDraw = 0;
+    let raf = 0; let last = performance.now(); let lastDraw = 0; let beat = 1 / 60, cost = 0;
+    // The field redraws on an even beat: every display frame up to 60 fps while a redraw takes under ~5 ms, every other
+    // one (30 fps) once it takes over ~8 ms. The old fixed 1/30 s test against frame times landed on 33 or 50 ms steps
+    // at random, which read as judder.
     const loop = (now: number) => { const dt = Math.min(0.1, (now - last) / 1000); last = now; const t = now / 1000;
-      if (!reduced) { if (t - lastDraw > 1 / 30) { e.frame(t); lastDraw = t; } } else if (t - lastDraw > 0.5) { e.frame(t * 0.02); lastDraw = t; }
+      if (!reduced) { if (t - lastDraw >= beat - 0.004) { const c0 = performance.now(); e.frame(t); cost = cost * 0.9 + (performance.now() - c0) * 0.1; beat = cost > 8 ? 1 / 30 : cost < 5 ? 1 / 60 : beat; lastDraw = t; } }
+      else if (t - lastDraw > 0.5) { e.frame(t * 0.02); lastDraw = t; }
       if (fx) fx.frame(t);
       const f = FRAMES[idxRef.current]; const can = props.autoplay !== false && !paused.current && !userPausedRef.current && f.dur > 0 && (!f.wait || unlocked.current);
       if (can) elapsed.current += dt * 1000;
@@ -568,7 +579,8 @@ function BuilderWrappedStory(props: ProtoProps) {
     if (left) go(idxRef.current - 1); else { const fr = FRAMES[idxRef.current]; if (fr.wait && !unlocked.current) return; go(idxRef.current + 1); } };
   const fxCtl: FxCtl = {
     hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
-    burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); } };
+    burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
+    pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
   const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); } };
   return <div ref={outer} style={{ width: "100%", display: "flex", justifyContent: "center" }}>
     <div style={{ width: SW * scale, height: SH * scale, position: "relative" }}>

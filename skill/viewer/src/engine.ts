@@ -11,7 +11,7 @@ const BG_BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v: 
 const BC: Record<string, RGB> = { ember: [255, 107, 61], amber: [255, 181, 71], cool: [95, 225, 217], paper: [244, 237, 228], rose: [232, 110, 128], ice: [120, 150, 230], rt: [31, 95, 122], rb: [243, 199, 77], re: [242, 92, 42] };
 const TAU = Math.PI * 2;
 const bb = (c: RGB, x: number, y: number, s: number, w: number, ax: number, ay: number, per: number, ph: number): Blob => ({ c, x, y, s, w, ax, ay, per, ph });
-// Periods are half of the mood board's (14-30 s) so the drift reads as motion, not a still.
+// Periods are half of the mood board's (14-30 s) so the drift reads as motion, not a still; DRIFT_* below scales them all.
 const SCENE_BG: Record<number, SceneBg> = {
   0: { base: [14, 12, 16], blobs: [bb(BC.ember, .5, .88, .30, .95, .12, .06, 20, 0), bb(BC.amber, .62, .97, .10, .55, .07, .04, 16, 1.2), bb(BC.cool, .10, .12, .22, .28, .06, .06, 26, 2)], glow: { x: 1.0, y: -.12, R: .78, w: .30, i: .9, c: [255, 196, 150], ax: .10, ay: .08, per: 30, ph: 0 }, ov: { mode: "ascii", ramp: "binary", cell: 12, th: .40, gain: 1.3, gap: 0, flow: 14 } },
   1: { base: [16, 12, 10], blobs: [bb(BC.amber, .5, 1.0, .55, .8, 0.064, 0.032, 16, 0), bb(BC.ember, .12, .70, .28, .7, 0.064, 0.056, 20, 2), bb(BC.cool, .92, .12, .14, .22, 0.040, 0.040, 28, 1)], glow: { x: .5, y: 2.1, R: 1.55, w: .42, i: .42, c: [255, 214, 150], ax: 0.032, ay: 0.032, per: 16, ph: 0 }, ov: { mode: "bayer", cell: 4, th: .36, gain: 1.4, gap: 0, flow: 0 } },
@@ -50,13 +50,19 @@ function gradeInto(buf: Float32Array, d: Uint8ClampedArray) {
 }
 const bgSS = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const bgShoulder = (v: number) => (v < 0.68 ? v : 0.68 + 0.22 * (1 - Math.exp(-(v - 0.68) / 0.22)));
+// Drift: every blob and glow swings along its scene's path, with a slower second swing on top so it wanders instead
+// of tracing the same loop. These scale every scene together (Dec 7: a little more travel, a little quicker), which
+// also moves the ASCII and dither overlay more, since it reads the field.
+const DRIFT_AMP = 1.15, DRIFT_RATE = 1.25, DRIFT_WANDER = 0.3;
+const driftX = (a: number, tm: number, per: number, ph: number) => a * DRIFT_AMP * (Math.cos((tm * TAU) / per + ph) + DRIFT_WANDER * Math.sin((tm * TAU) / (per * 2.3) + ph * 2.1));
+const driftY = (a: number, tm: number, per: number, ph: number) => a * DRIFT_AMP * (Math.sin((tm * TAU) / per + ph) + DRIFT_WANDER * Math.cos((tm * TAU) / (per * 2.9) + ph * 0.7));
 
 function bgField(buf: Float32Array, W: number, H: number, t: number, S: SceneBg, aspect: number) {
   const Wn = aspect >= 1 ? aspect : 1, Hn = aspect >= 1 ? 1 : 1 / aspect;
-  const light = !!S.light, b = S.base;
-  const bl = S.blobs.map((o: Blob) => ({ c: o.c, w: o.w, s: o.s, x: (o.x + o.ax * Math.cos((t * TAU) / o.per + o.ph)) * Wn, y: (o.y + o.ay * Math.sin((t * TAU) / (o.per * 1.17) + o.ph * 1.3)) * Hn }));
+  const light = !!S.light, b = S.base; const tm = t * DRIFT_RATE;
+  const bl = S.blobs.map((o: Blob) => ({ c: o.c, w: o.w, s: o.s, x: (o.x + driftX(o.ax, tm, o.per, o.ph)) * Wn, y: (o.y + driftY(o.ay, tm, o.per * 1.17, o.ph * 1.3)) * Hn }));
   const g = S.glow; let gx = 0, gy = 0;
-  if (g) { gx = (g.x + g.ax * Math.cos((t * TAU) / g.per + g.ph)) * Wn; gy = (g.y + g.ay * Math.sin((t * TAU) / (g.per * 0.9) + g.ph)) * Hn; }
+  if (g) { gx = (g.x + driftX(g.ax, tm, g.per, g.ph)) * Wn; gy = (g.y + driftY(g.ay, tm, g.per * 0.9, g.ph)) * Hn; }
   for (let j = 0; j < H; j++) {
     const Y = (j / (H - 1)) * Hn;
     for (let i = 0; i < W; i++) {
@@ -159,14 +165,14 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
         for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
           const am = camt(i * s + s / 2, j * s + s / 2); const thE = th + (1 - am) * 0.2;
           const c = sample(i * s + s / 2, j * s + s / 2); const L = lum(c); if (am <= 0.004 || L <= thE) continue;
-          const v = Math.max(0, Math.min(0.78, bgSS(thE, thE + 0.42, L) * gain * 0.9 * (0.5 + 0.5 * am) + wave(i * s, j * s))); let on: boolean;
+          const v = Math.max(0, Math.min(0.78, bgSS(thE, thE + 0.42, L) * gain * 0.9 * (0.5 + 0.5 * am) + wave(i * s, j * s))); let on: boolean, fz = 1;
           if (err) { const k = (j + 1) * (gw + 4) + (i + 1); const vv = v + err[k]; on = vv > 0.5; const e = (vv - (on ? 1 : 0)) / 8; err[k + 1] += e; err[k + 2] += e; err[k + gw + 3] += e; err[k + gw + 4] += e; err[k + gw + 5] += e; err[k + 2 * (gw + 4) + 1] += e; }
-          else on = v > BG_BAYER[(j % 4) * 4 + (i % 4)];
+          else { const b4 = BG_BAYER[(j % 4) * 4 + (i % 4)]; fz = bgSS(b4, b4 + 0.06, v); on = fz > 0; } // a cell fades in over the last 0.06 above its threshold, so cells ease on and off as the field drifts instead of popping
           const m = bgSS(thE, thE + fade, L) * kf(i * s, j * s) * am; if (m <= 0.01) continue;
-          if (inv) { if (!on) continue; ctx.globalAlpha = m * 0.9; ctx.fillStyle = "rgb(26,26,31)"; ctx.fillRect(i * s, j * s, s - gap, s - gap); continue; }
+          if (inv) { if (!on) continue; ctx.globalAlpha = m * 0.9 * fz; ctx.fillStyle = "rgb(26,26,31)"; ctx.fillRect(i * s, j * s, s - gap, s - gap); continue; }
           ctx.globalAlpha = knock * m * m * 0.8; ctx.fillStyle = "#000"; ctx.fillRect(i * s, j * s, s, s);
           if (!on) continue;
-          const lift = 0.38; ctx.globalAlpha = m; ctx.fillStyle = `rgb(${((c[0] + (1 - c[0]) * lift) * 255) | 0},${((c[1] + (1 - c[1]) * lift) * 255) | 0},${((c[2] + (1 - c[2]) * lift) * 255) | 0})`;
+          const lift = 0.38; ctx.globalAlpha = m * fz; ctx.fillStyle = `rgb(${((c[0] + (1 - c[0]) * lift) * 255) | 0},${((c[1] + (1 - c[1]) * lift) * 255) | 0},${((c[2] + (1 - c[2]) * lift) * 255) | 0})`;
           ctx.fillRect(i * s, j * s, s - gap, s - gap);
         }
       }
@@ -205,13 +211,15 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
 }
 
 // ---- Fx layer (above the background canvas, below the story text): the hold-to-compile dither orb and the glyph burst that carries into the first frame.
-type FxApi = { frame: (t: number) => void; size: () => void; hold: (p: number) => void; burst: () => void; reset: () => void; busy: () => boolean };
+type FxApi = { frame: (t: number) => void; size: () => void; hold: (p: number) => void; burst: () => void; reset: () => void; busy: () => boolean; pocket: (hw: number, hh: number) => void };
 const FX_CX = 195, FX_CY = 442;
 const FX_GLYPHS = "0101010101#*+=/<>";
 function fxHash(i: number, j: number) { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); }
 function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): FxApi {
   const ctx = canvas.getContext("2d") as CanvasRenderingContext2D; const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let cw = 390, chh = 844, prog = 0, shown = 0, bT0 = -1, lastT = 0, dirty = false, armed = false, idleK = 0;
+  let pkW = 44, pkH = 20, pkWT = 44, pkHT = 20; // half the size of what sits in the orb's clearing, measured by the start frame and eased
+  function pocket(hw: number, hh: number) { pkWT = hw; pkHT = hh; dirty = true; }
   type P = { a: number; r0: number; v: number; life: number; ch: string; sz: number; ci: number; sp: number };
   let parts: P[] = [];
   const COL: RGB[] = [[255, 107, 61], [255, 181, 71], [244, 237, 228], [255, 150, 110]];
@@ -238,24 +246,31 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
     const burstK = bt >= 0 ? bt : -1;
     const orbA = burstK < 0 ? Math.max(idleK, Math.min(1, shown * 6)) : 1 - bgSS(0.0, 0.45, burstK);
     const grow = burstK < 0 || reduced ? 1 : 1 + burstK * 1.1;
-    const P = shown; const e = P * P * (3 - 2 * P); const rIdle = 64, rMax = 150;
+    const P = shown; const e = P * P * (3 - 2 * P); const rIdle = 114, rMax = 160;
     const R = (rIdle + (rMax - rIdle) * e) * grow; const dens = (0.2 + 0.8 * e);
-    const T = reduced ? 0 : t; const s = 6; const laneW = prog > 0.01 ? 46 : 70, laneH = prog > 0.01 ? 20 : 12;
+    const T = reduced ? 0 : t; const s = 6;
+    pkW += (pkWT - pkW) * Math.min(1, dt * 6); pkH += (pkHT - pkH) * Math.min(1, dt * 6);
+    // The clearing the label (then the percentage) sits in: an ellipse through the corners of its box plus a 6 px margin,
+    // kept from going flatter than 3:2. The dither fills the ring between it and the orb's rim on every side, densest next to the words
+    // and thinning outward; the clearing's edge only ever breathes outward, so no cell lands on the text.
+    const cA = (pkW + 6) * Math.SQRT2, cB = Math.max((pkH + 6) * Math.SQRT2, cA * 0.66);
     if (orbA > 0.01) {
       // soft ember bloom behind the dither
       ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(FX_CX, FX_CY, 0, FX_CX, FX_CY, R * 1.5); g.addColorStop(0, `rgba(255,107,61,${0.28 * dens * orbA})`); g.addColorStop(0.55, `rgba(255,150,80,${0.1 * dens * orbA})`); g.addColorStop(1, "rgba(255,107,61,0)");
       ctx.fillStyle = g; ctx.fillRect(FX_CX - R * 1.6, FX_CY - R * 1.6, R * 3.2, R * 3.2); ctx.globalCompositeOperation = "source-over";
-      const x0 = Math.floor((FX_CX - R * 1.35) / s), x1 = Math.ceil((FX_CX + R * 1.35) / s), y0 = Math.floor((FX_CY - R * 1.35) / s), y1 = Math.ceil((FX_CY + R * 1.35) / s);
+      const ext = R * 1.4 + 20; const x0 = Math.floor((FX_CX - ext) / s), x1 = Math.ceil((FX_CX + ext) / s), y0 = Math.floor((FX_CY - ext) / s), y1 = Math.ceil((FX_CY + ext) / s);
       ctx.font = `500 ${s + 3}px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
-        const x = i * s + s / 2, y = j * s + s / 2; const dx = x - FX_CX, dy = y - FX_CY; const d = Math.hypot(dx, dy); const ang = Math.atan2(dy, dx);
-        const rr = R * (1 + 0.1 * Math.sin(ang * 3 + T * 1.3) + 0.06 * Math.sin(ang * 5 - T * 2.1) + 0.05 * Math.sin(d * 0.06 - T * 2.4));
-        let f = 1 - d / rr; if (f <= 0) continue; f = Math.pow(f, 0.75);
-        const hole = bgSS(30, 62, d); // quiet centre
-        const lane = bgSS(4, 24, Math.hypot(Math.max(0, Math.abs(dx) - laneW), Math.max(0, Math.abs(dy) - laneH))); // and a clear lane where the label or the percentage sits, so no text is ever on a glyph
-        const v = (f * (0.55 + 0.9 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * f) * (0.35 + 0.65 * hole) * lane;
+        const x = i * s + s / 2, y = j * s + s / 2; const dx = x - FX_CX, dy = y - FX_CY; const d = Math.hypot(dx, dy); if (d < 1) continue; const ang = Math.atan2(dy, dx);
+        const rb = d / Math.hypot(dx / cA, dy / cB); // the clearing's radius along this ray
+        const rin = rb * grow * (1 + 0.05 * (1 + Math.sin(ang * 2 - T * 1.1))); if (d <= rin) continue;
+        const rr = (R + 0.6 * (rb - cB) * grow) * (1 + 0.1 * Math.sin(ang * 3 + T * 1.3) + 0.06 * Math.sin(ang * 5 - T * 2.1) + 0.05 * Math.sin(d * 0.06 - T * 2.4)); // the rim leans out a little where the clearing is wider, so the ring is about as thick at the sides as above and below
+        if (d >= rr) continue;
+        const f = Math.pow(1 - (d - rin) / Math.max(1, rr - rin), 0.75);
+        const edge = bgSS(0, 34, d - rin); // a dithered fade off the clearing's edge
+        const v = (f * (0.3 + 1.15 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * f) * edge; // light while waiting, dense by the end of the hold
         const thr = BG_BAYER[(j & 3) * 4 + (i & 3)]; if (v <= thr) continue;
-        const cc = f < 0.28 ? COL[(fxHash(i, j) < 0.5) ? 1 : 3] : COL[0]; const a = Math.min(1, 0.25 + f * 1.1) * orbA;
+        const cc = f < 0.28 ? COL[(fxHash(i, j) < 0.5) ? 1 : 3] : COL[0]; const a = Math.min(1, 0.25 + f * 1.1) * (0.55 + 0.45 * edge) * orbA;
         if (f < 0.3) { ctx.globalAlpha = a * 0.9; ctx.fillStyle = lift(cc, 0.35); ctx.fillText(fxHash(i + 3, j + 7) < 0.5 ? "0" : "1", x, y); }
         else { ctx.globalAlpha = a; ctx.fillStyle = lift(cc, 0.12 + 0.3 * f); ctx.fillRect(i * s, j * s, s - 1, s - 1); }
       }
@@ -285,5 +300,5 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
       }
     }
   }
-  return { frame, size, hold, burst, reset, busy: () => bT0 >= 0 };
+  return { frame, size, hold, burst, reset, busy: () => bT0 >= 0, pocket };
 }
