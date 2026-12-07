@@ -1,0 +1,258 @@
+// Turn the scan into the story (every frame's numbers and words) and the card. Pure function: no I/O.
+import { MONTHS, DAYS, shortDate, longDate, clock, addDays, monthKeys, word, Word, pct, top, tzLabels } from "./util.mjs";
+
+export const ROLES = ["shapeshifter", "sparkplug", "captain", "architect", "perfectionist", "maestro", "headliner", "tagteam"];
+export const RHYTHMS = ["weekend", "midnight", "sunrise", "steady"];
+const ROLE_NAME = { shapeshifter: "Shapeshifter", sparkplug: "Sparkplug", captain: "Captain", architect: "Architect", perfectionist: "Perfectionist", maestro: "Maestro", headliner: "Headliner", tagteam: "Tag Team" };
+const RHYTHM_NAME = { weekend: "Weekender", midnight: "Night Owl", sunrise: "Early Bird", steady: "Metronome" };
+export const ART = { shapeshifter: ["kit-1-shapeshifter.jpg", "kit-1b-shapeshifter-morph.jpg"], sparkplug: ["kit-2-sparkplug.jpg"], captain: ["kit-3-captain.jpg"], architect: ["kit-4-architect.jpg"], perfectionist: ["kit-5-perfectionist.jpg"], maestro: ["kit-6-maestro.jpg"], headliner: ["kit-7-headliner.jpg"], tagteam: ["kit-8-tagteam.jpg"] };
+const FLAVOR = {
+  shapeshifter: "Same idea, every screen: a site by Saturday, an app by Sunday night.",
+  sparkplug: "Lights more fuses than most builders do all year.",
+  captain: "One ship, one heading, all year. The crew always knows where to find it.",
+  architect: "Builds the parts everyone else builds with.",
+  perfectionist: "Ships it, then makes it better while everyone sleeps.",
+  maestro: "Doesn't play every note. Raises the baton, and the agents build.",
+  headliner: "Saves the biggest show for one night.",
+  tagteam: "Two builders, one build. Neither could lift it alone.",
+};
+const STOP = new Set("the and for with from into that this then than when what your you our are was were has have had not but all any can will just also more most some only very via per out off too use used using make made new add adds added fix fixes fixed update updates updated remove removes removed refactor feat chore docs test tests readme merge merged branch main master commit commits initial file files code changes change version wip pull request bump move moved rename renamed clean cleanup improve improves improved support tweak tweaks minor small first second back page pages setup over under each both after before like still keep keeps them they their its it's let lets get gets now one two three into onto across around".split(" "));
+const ROUGH = /\b(fuck|shit|damn|crap|wtf|ass|bitch|piss|hell)\b/i;
+const PREFIX = /^(feat|fix|chore|docs|refactor|style|test|perf|build|ci|revert)(\([^)]*\))?!?:\s*/i;
+
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
+const MON = (d) => MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3);
+const tourDate = (d) => `${MON(d).toUpperCase()} ${d.slice(8, 10)}`;
+const listJoin = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+const fmt = (n) => n.toLocaleString("en-US");
+const short = (s, n = 18) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+export function derive({ win, name, git, ai, gh, opts = {} }) {
+  const year = Number(win.to.slice(0, 4));
+  const tz = tzLabels();
+  const C = git.mine;
+  const n = C.length;
+  const inWin = (d) => d >= win.from && d <= win.to;
+  const keys = monthKeys(win.from, win.to);
+
+  // ---- series
+  const byDay = {}, hours = Array(24).fill(0), wk = Array(7).fill(0), byRepo = {}, byMonth = {};
+  for (const c of C) { byDay[c.date] = (byDay[c.date] || 0) + 1; hours[c.hour]++; wk[c.weekday]++; byRepo[c.repo] = (byRepo[c.repo] || 0) + 1; byMonth[c.month] = (byMonth[c.month] || 0) + 1; }
+  const useGH = gh && gh.days && Object.keys(gh.days).length > 0;
+  const unit = useGH ? "contributions" : "commits";
+  const series = useGH ? gh.days : { ...git.history, ...byDay };
+  const total = (from, to) => { let s = 0; for (const [d, v] of Object.entries(series)) if (d >= from && d <= to) s += v; return s; };
+  const headline = total(win.from, win.to);
+  const prev = total(addDays(win.from, -365), addDays(win.from, -1));
+  const before = total("0000", addDays(win.from, -1));
+  const firstYear = Object.entries(series).filter(([d, v]) => v > 0 && d < win.from).map(([d]) => Number(d.slice(0, 4))).sort()[0];
+  const lastYearBefore = Number(addDays(win.from, -1).slice(0, 4));
+  const range = firstYear === lastYearBefore ? `${firstYear}` : `${firstYear} to ${lastYearBefore}`;
+  const glowSub = !before ? "Your first year on the board." : headline > before ? `More than ${range}${firstYear === lastYearBefore ? "" : " combined"} (${fmt(before)}).` : `${fmt(before)} from ${range}.`;
+
+  // ---- months and the surge
+  const monthly = keys.map((k) => { let s = 0; for (const [d, v] of Object.entries(series)) if (d.startsWith(k) && inWin(d)) s += v; return s; });
+  const months = keys.map((k, i) => [MONTHS[Number(k.slice(5)) - 1][0], monthly[i]]);
+  let best = 0, bestSum = -1;
+  for (let s = 0; s + 6 <= keys.length; s++) { const v = sum(monthly.slice(s, s + 6)); if (v >= bestSum) { bestSum = v; best = s; } }
+  const surgeBefore = sum(monthly.slice(0, best));
+  const surge = { from: best, to: best + 5, hot: argmax(monthly), total: bestSum, max: Math.max(1, ...monthly),
+    range: `${MONTHS[Number(keys[best].slice(5)) - 1].slice(0, 3)} to ${MONTHS[Number(keys[best + 5].slice(5)) - 1].slice(0, 3)}`,
+    vs: best > 0 && surgeBefore > 0 ? `vs ${fmt(surgeBefore)} before` : `of ${fmt(headline)} all year` };
+
+  // ---- repos, surfaces, new things
+  const repoList = Object.values(git.repos).sort((a, b) => b.commits - a.commits);
+  const surfaces = [];
+  for (const r of repoList) for (const s of r.surfaces) if (!surfaces.includes(s)) surfaces.push(s);
+  const top5 = top(byRepo, 5);
+  const flagship = top5[0] ? { name: top5[0][0], commits: top5[0][1], share: pct(top5[0][1], n) } : { name: "—", commits: 0, share: 0 };
+  const fresh = repoList.filter((r) => r.isNew).sort((a, b) => (a.started < b.started ? -1 : 1));
+  const firstOf = (repo) => C.find((c) => c.repo === repo);
+
+  // ---- words
+  const plain = C.filter((c) => !c.merge && !/^(merge|revert)\b/i.test(c.subject));
+  const verbCount = {};
+  for (const c of plain) { const m = c.subject.toLowerCase().match(/^([a-z]+)/); if (m) verbCount[m[1]] = (verbCount[m[1]] || 0) + 1; }
+  const verbs = top(verbCount, 5);
+  const wordCount = {};
+  const repoWords = new Set(repoList.map((r) => r.name.toLowerCase()));
+  for (const c of plain) {
+    const seen = new Set();
+    for (const w of c.subject.replace(PREFIX, "").toLowerCase().match(/[a-z][a-z0-9-]{3,}/g) || []) if (!STOP.has(w) && !verbCount[w] && !ROUGH.test(w) && !seen.has(w)) { seen.add(w); wordCount[w] = (wordCount[w] || 0) + 1; }
+  }
+  const [topWord, topWordCount] = top(wordCount, 1)[0] || ["", 0];
+  const lyricOk = (s) => s.length >= 24 && s.length <= 90 && !ROUGH.test(s) && !/https?:|@|[0-9a-f]{12,}|\bwip\b|^bump\b|^chore|^docs/i.test(s);
+  const lyricScore = (s) => { const w = s.replace(PREFIX, "").split(/\s+/).length; return (w >= 4 && w <= 12 ? 10 : 0) + (PREFIX.test(s) ? -4 : 0) + (/^[A-Z]/.test(s) ? 2 : 0) + (s.length >= 30 && s.length <= 70 ? 3 : 0); };
+  const meta = (c) => `${c.repo} · ${shortDate(c.date)}, ${clock(c.hour, c.minute)}`;
+  const candidates = plain.filter((c) => lyricOk(c.subject));
+  const lyrics = [], used = new Set();
+  for (let k = 0; k < 6; k++) {
+    const slice = candidates.filter((c, i) => Math.floor((i * 6) / candidates.length) === k && !used.has(c.subject.toLowerCase()));
+    const pick = slice.sort((a, b) => lyricScore(b.subject) - lyricScore(a.subject) || (a.sha < b.sha ? -1 : 1))[0];
+    if (pick) { used.add(pick.subject.toLowerCase()); lyrics.push([pick.subject.replace(PREFIX, (m) => (/^feat/i.test(m) ? "" : m)), meta(pick)]); }
+  }
+
+  // ---- days: busiest, streak, late nights, weekday
+  const days = Object.keys(byDay).sort();
+  const busyDate = days.reduce((b, d) => (byDay[d] > (byDay[b] || 0) ? d : b), days[0] || win.to);
+  const onBusy = C.filter((c) => c.date === busyDate);
+  const busiest = { n: byDay[busyDate] || 0, date: shortDate(busyDate), iso: busyDate, first: onBusy[0] ? clock(onBusy[0].hour, onBusy[0].minute) : "", last: onBusy.length ? clock(onBusy[onBusy.length - 1].hour, onBusy[onBusy.length - 1].minute) : "" };
+  let run = 0, streak = { n: 0, from: "", to: "", fromIso: "" };
+  for (let i = 0; i < days.length; i++) {
+    run = i && addDays(days[i - 1], 1) === days[i] ? run + 1 : 1;
+    if (run > streak.n) streak = { n: run, from: shortDate(days[i - run + 1]), to: shortDate(days[i]), fromIso: days[i - run + 1] };
+  }
+  const lateN = [22, 23, 0, 1, 2, 3].reduce((s, h) => s + hours[h], 0);
+  const earlyN = [5, 6, 7, 8].reduce((s, h) => s + hours[h], 0);
+  const late = { share: pct(lateN, n), commits: lateN };
+  const peakHour = argmax(hours);
+  const weekdays = DAYS.map((d, i) => [d.slice(0, 3), wk[i]]);
+  const topDay = argmax(wk);
+  const second = Math.max(...wk.filter((_, i) => i !== topDay), 0);
+  const weekSub = second && wk[topDay] >= 2 * second ? `${fmt(wk[topDay])} on ${DAYS[topDay]}s, more than twice any other day.` : `${fmt(wk[topDay])} commits on ${DAYS[topDay]}s, your busiest day of the week.`;
+  const weekendShare = pct(wk[0] + wk[6], n);
+
+  // ---- languages
+  const langCount = {};
+  for (const c of C) if (c.lang) langCount[c.lang] = (langCount[c.lang] || 0) + 1;
+  const langTop = top(langCount, 4);
+  const langTotal = sum(Object.values(langCount));
+  const other = langTotal - sum(langTop.map(([, v]) => v));
+  const langs = other > 0 ? [...langTop, ["Other", other]] : langTop;
+  const langMonths = {};
+  for (const [l] of langTop) langMonths[l] = keys.map((k) => C.filter((c) => c.lang === l && c.month === k).length);
+  const MONTH = (i) => MONTHS[Number(keys[i].slice(5)) - 1];
+  let ridgeLine = "", ridgeSub = "";
+  if (langTop.length >= 2) {
+    const [l1] = langTop[0], [l2] = langTop[1];
+    const p1 = argmax(langMonths[l1]), p2 = argmax(langMonths[l2]);
+    const monthAll = (i) => C.filter((c) => c.month === keys[i] && c.lang).length;
+    ridgeLine = p1 === p2 ? `${l1} and ${l2} both peaked in ${MONTH(p1)}.` : p2 < p1 ? `${l2} in ${MONTH(p2)}. ${l1} by ${MONTH(p1)}.` : `${l1} in ${MONTH(p1)}. ${l2} by ${MONTH(p2)}.`;
+    ridgeSub = p1 === p2 ? `${MONTH(p1)}: ${langMonths[l1][p1]} commits in ${l1}, ${langMonths[l2][p2]} in ${l2}.` : `${MONTH(p2)}: ${langMonths[l2][p2]} of ${monthAll(p2)} commits in ${l2}. ${MONTH(p1)}: ${langMonths[l1][p1]} in ${l1}.`;
+  }
+  const langShare = langTop[0] ? pct(langTop[0][1], langTotal) : 0;
+  const ridgeLabels = keys.map((k, i) => { const m = MONTHS[Number(k.slice(5)) - 1]; return i % 3 === 0 ? m.slice(0, 3).toUpperCase() : m[0]; });
+
+  // ---- agents
+  const agentAuthored = sum(Object.values(git.agentCommits));
+  const coAuthored = C.filter((c) => c.coauthors.length).length;
+  const withAgents = agentAuthored + coAuthored;
+  const aiShare = pct(withAgents, n + agentAuthored);
+  const coBy = {};
+  for (const c of C) for (const a of c.coauthors) coBy[a] = (coBy[a] || 0) + 1;
+  for (const [a, v] of Object.entries(git.agentCommits)) coBy[a] = (coBy[a] || 0) + v;
+  const aiTools = (ai.tools || []).map((t) => ({ name: t.name, days: t.activeDays, events: t.events, unit: t.unit }));
+  const agentNames = new Set([...Object.keys(coBy), ...aiTools.map((t) => t.name.split(" ")[0])]);
+
+  // ---- the archetype
+  const activeDays = useGH ? Object.entries(gh.days).filter(([d, v]) => v > 0 && inWin(d)).length : days.length;
+  const shareOf = (re) => pct(plain.filter((c) => re.test(c.subject)).length, plain.length || 1);
+  const archShare = shareOf(/^(refactor|restructure|reorganize|extract|document|docs|rename|move|split)/i);
+  const perfShare = shareOf(/^(fix|refine|polish|tweak|adjust|improve|tidy|clean)/i);
+  const othersShare = pct(git.others, n + git.others);
+  const avgDay = n / Math.max(1, days.length);
+  const score = {
+    shapeshifter: surfaces.length >= 4 ? 1 : surfaces.length === 3 ? 0.75 : 0,
+    sparkplug: fresh.length >= 10 ? Math.min(1, fresh.length / 40) : 0,
+    captain: flagship.share >= 60 ? flagship.share / 100 : flagship.share / 250,
+    architect: Math.min(1, (archShare / 100) * 4) * (archShare >= 15 ? 1 : 0),
+    perfectionist: perfShare >= 30 ? Math.min(1, (perfShare / 100) * 2) : 0,
+    maestro: aiShare >= 50 || agentNames.size >= 3 ? 0.5 + aiShare / 200 : 0,
+    headliner: busiest.n >= 30 && busiest.n >= 6 * avgDay ? 0.7 : 0,
+    tagteam: othersShare >= 25 ? Math.min(1, (othersShare / 100) * 2) : 0,
+  };
+  const role = opts.role || ROLES.reduce((b, r) => (score[r] > score[b] ? r : b), "captain");
+  const rhythm = opts.rhythm || (weekendShare / (200 / 7) >= 1.4 ? "weekend" : late.share >= 30 ? "midnight" : pct(earlyN, n) >= 20 ? "sunrise" : "steady");
+  const roleStat = {
+    shapeshifter: [String(surfaces.length), "kinds of screens"], sparkplug: [String(fresh.length), "new repos"], captain: [`${flagship.share}%`, `on ${flagship.name}`],
+    architect: [`${archShare}%`, "refactors and docs"], perfectionist: [`${perfShare}%`, "fixes and polish"], maestro: [`${aiShare}%`, "with coding agents"],
+    headliner: [String(busiest.n), `commits on ${busiest.date}`], tagteam: [`${othersShare}%`, "by your collaborators"],
+  }[role];
+  const rhythmStat = { weekend: [`${weekendShare}%`, "on weekends"], midnight: [`${late.share}%`, "after 10 PM"], sunrise: [`${pct(earlyN, n)}%`, "before 9 AM"], steady: [String(activeDays), "active days"] }[rhythm];
+  const roleMove = {
+    shapeshifter: { name: "Morph", text: `Shipped to ${listJoin(surfaces.map((s) => (s === "Web" ? "web" : s)))}`, value: String(surfaces.length) },
+    sparkplug: { name: "Fresh Start", text: "New repos started this year", value: String(fresh.length) },
+    captain: { name: "Hold Course", text: `The year's commits on ${short(flagship.name, 24)}`, value: `${flagship.share}%` },
+    architect: { name: "Clean Lines", text: "Commits that refactor or document", value: `${archShare}%` },
+    perfectionist: { name: "Polish", text: "Commits that refine, fix or polish", value: `${perfShare}%` },
+    maestro: { name: "Orchestrate", text: "Commits made with coding agents", value: `${aiShare}%` },
+    headliner: { name: "Main Stage", text: `Commits on ${busiest.date}, your busiest day`, value: String(busiest.n) },
+    tagteam: { name: "Better Together", text: "Commits by other people in your repos", value: `${othersShare}%` },
+  }[role];
+  const night = { name: "Night Compile", text: `${late.share}% of commits after 10 PM`, value: clock(peakHour) };
+  const rhythmMove = {
+    weekend: { name: "Weekend Surge", text: `${weekendShare}% of commits on Sat + Sun`, value: `${(weekendShare / (200 / 7)).toFixed(2)}×` },
+    midnight: night, sunrise: { name: "First Light", text: "Commits between 5 and 9 AM", value: `${pct(earlyN, n)}%` },
+    steady: { name: "Steady Hand", text: "Days with a commit", value: String(activeDays) },
+  }[rhythm];
+  const third = rhythm !== "midnight" && late.share >= 20 ? night : role !== "maestro" && aiShare >= 20 ? { name: "Ensemble", text: "Commits made with coding agents", value: `${aiShare}%` } : { name: "Long Run", text: "Longest streak, in days", value: String(streak.n) };
+  const low = argmax(wk.map((v) => -v));
+  const serialNo = ROLES.indexOf(role) * 4 + RHYTHMS.indexOf(rhythm) + 1;
+  const archetype = [RHYTHM_NAME[rhythm], ROLE_NAME[role]];
+  const dayArr = []; for (let d = win.from; d <= win.to; d = addDays(d, 1)) dayArr.push(series[d] || 0);
+
+  // ---- the tour: five dated moments, the busiest day as the headliner
+  const moments = [];
+  const add = (date, c, title, sub, head) => { if (date && c && !moments.some((m) => m.date === date)) moments.push({ date, time: clock(c.hour, c.minute), title, sub, head }); };
+  const HOLI = { "12-25": "Christmas", "01-01": "New Year's Day", "12-31": "New Year's Eve", "10-31": "Halloween", "02-14": "Valentine's Day" };
+  const sparkRepo = fresh.find((r) => firstOf(r.name)) || null;
+  if (sparkRepo) { const c = firstOf(sparkRepo.name); const h = HOLI[c.date.slice(5)]; add(c.date, c, h ? (h === "Christmas" ? (c.hour < 12 ? "Christmas morning" : "Christmas night") : h) : "The spark", `First commit of ${sparkRepo.name}`); }
+  if (streak.n >= 7) add(streak.fromIso, C.find((c) => c.date === streak.fromIso), `Day 1 of ${streak.n}`, "The streak starts");
+  const dayRepo = (filter) => { const m = {}; for (const c of C) if (filter(c)) { const k = `${c.date}|${c.repo}`; m[k] = (m[k] || 0) + 1; } return top(m, 1)[0]; };
+  const wkend = dayRepo((c) => c.weekday === 0 || c.weekday === 6);
+  if (wkend && wkend[1] >= 8) { const [d, r] = wkend[0].split("|"); add(d, C.find((c) => c.date === d && c.repo === r), `${DAYS[C.find((c) => c.date === d).weekday]} session`, `${wkend[1]} ${r} commits in one day`); }
+  const morning = dayRepo((c) => c.hour >= 5 && c.hour < 12);
+  if (morning && morning[1] >= 6) { const [d, r] = morning[0].split("|"); add(d, C.find((c) => c.date === d && c.repo === r), "Sprint morning", `${morning[1]} ${r} commits before lunch`); }
+  add(busyDate, onBusy[0], "Busiest day", `${busiest.n} commits that day`, true);
+  const lastFresh = fresh[fresh.length - 1];
+  if (moments.length < 5 && lastFresh && lastFresh !== sparkRepo) { const c = firstOf(lastFresh.name); if (c) add(c.date, c, "The new single", `First commit of ${lastFresh.name}`); }
+  const latest = C.filter((c) => c.hour < 5).sort((a, b) => b.hour * 60 + b.minute - (a.hour * 60 + a.minute))[0];
+  if (moments.length < 5 && latest) add(latest.date, latest, "Latest night", `${latest.repo}, still going`);
+  const tourList = moments.filter((m) => m.head).concat(moments.filter((m) => !m.head).slice(0, 4)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const tour = tourList.map((m) => [tourDate(m.date), m.time, m.title, m.sub]);
+  const tourHead = tourList.findIndex((m) => m.head);
+
+  const story = {
+    name, year, window: `${longDate(win.from)} → ${longDate(win.to)}`, from: win.from, to: win.to, tz, unit,
+    contributions: headline, prev, before, glow: { label: `${unit === "contributions" ? "Contributions" : "Commits"} · 12 months`, sub: glowSub },
+    repos: repoList.length, newRepos: fresh.length, activeDays, months, surge,
+    surfaces, surfacesTitle: surfaces.length === 1 ? `You shipped to ${surfaces[0] === "Web" ? "the web" : surfaces[0]}.` : `You shipped to ${word(surfaces.length)} kinds of screens.`,
+    commits: n, merges: C.filter((c) => c.merge).length, agents: agentAuthored, coAuthored, withAgents, aiShare,
+    agentsTitle: !withAgents ? "Every commit, by hand." : aiShare >= 50 ? "You and the agents, side by side." : "You led. Agents pitched in.",
+    agentsSub: !withAgents ? `${fmt(C.filter((c) => c.merge).length)} of yours were merges.` : `${fmt(coAuthored)} co-written with you${agentAuthored ? `, ${fmt(agentAuthored)} by agents on their own` : ""}.`,
+    agentsBy: top(coBy, 4),
+    flagship, top5, top5Title: `${Word(Math.min(5, top5.length))} repos carried the year.`,
+    firstNew: fresh[0] ? `${fresh[0].name}, ${longDate(fresh[0].started)}` : "", lastNew: lastFresh ? `${lastFresh.name}, ${longDate(lastFresh.started)}` : "",
+    repoNames: repoList.slice(0, 24).map((r) => r.name),
+    lyrics, verbs, topWord, topWordCount,
+    tour, tourHead, tourLabel: `The ship nights tour · ${year}`, tourTitle: `${Word(tour.length)} dates. One headliner.`,
+    busiest, streak, late, hours, peakHour, weekdays, topDay, weekTitle: `${DAYS[topDay]} is your studio.`, weekSub,
+    langs, langTotal, langShare, langLine: langTop[0] ? `${langTop[0][0]}. ${fmt(langTop[0][1])} of ${fmt(langTotal)} commits.` : "",
+    langMonths, ridgeKeys: langTop.map(([l]) => l), ridgeLabels, ridgeLine, ridgeSub,
+    aiTools, aiTitle: aiTools.length === 1 ? `${aiTools[0].name} was in the room.` : `${Word(aiTools.length)} AI tools in the room.`,
+    aiSub: aiTools[0] ? `${aiTools[0].name}: ${fmt(aiTools[0].events)} ${aiTools[0].unit} on ${aiTools[0].days} days.` : "",
+    archetype, archetypeStats: [roleStat, rhythmStat], weekendShare,
+    cardTitle: `${archetype.join(" ")}, No. ${String(serialNo).padStart(4, "0")}`,
+    share: `My ${year} Builder Wrapped: ${archetype.join(" ")}. ${fmt(headline)} ${unit}, ${roleStat[0]} ${roleStat[1]}.`,
+  };
+  const card = {
+    id: role, example: false, rhythm, name: ROLE_NAME[role], xp: headline, serial: `${String(serialNo).padStart(3, "0")}/032`,
+    stage: prev > 0 ? `EVOLVED FROM ${fmt(prev)} IN ${year - 1}` : "FIRST EDITION", art: ART[role],
+    moves: [roleMove, rhythmMove, third], weakness: [`${DAYS[low]}s`, `${(wk[low] / Math.max(1, wk[topDay])).toFixed(2)}× a ${DAYS[topDay]}`],
+    flavor: FLAVOR[role],
+    stats: [`${streak.n}-DAY STREAK`, langTop[0] ? `${langTop[0][0].toUpperCase()} ${langShare}%` : `${fmt(n)} COMMITS`, `${activeDays} ACTIVE DAYS`, `${short(flagship.name).toUpperCase()} ${flagship.share}% OF COMMITS`],
+    days: dayArr, hours, peakHour, brand: `BUILDER WRAPPED ${year}`, dayLabel: `${year}, DAY BY DAY`, peakLabel: `HOURS · ${clock(peakHour)} PEAK`,
+  };
+  const pool = { lyrics: candidates.slice(-400).map((c) => [c.subject, meta(c)]), scores: score };
+  return { story, card, pool };
+}
+
+/** Swap repo names for neutral labels everywhere they appear (for sharing a story without private names). */
+export function hideNames(out) {
+  const names = [...new Set([...out.story.repoNames, ...out.story.top5.map(([r]) => r), out.story.flagship.name])];
+  const map = Object.fromEntries(names.map((r, i) => [r, `Project ${String.fromCharCode(65 + (i % 26))}${i >= 26 ? Math.floor(i / 26) : ""}`]));
+  const swap = (s) => (typeof s !== "string" ? s : names.reduce((t, r) => t.split(r).join(map[r]), s));
+  const walk = (v) => (Array.isArray(v) ? v.map(walk) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : swap(v));
+  return { ...out, story: walk(out.story), card: { ...walk(out.card), stats: walk(out.card.stats).map((s) => s.toUpperCase()) }, pool: { ...out.pool, lyrics: walk(out.pool.lyrics) } };
+}

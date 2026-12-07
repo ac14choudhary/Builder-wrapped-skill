@@ -1,0 +1,135 @@
+// GitHub contributions: through the gh CLI if you're signed in, through a one-time sign-in (device flow),
+// or from your public contribution calendar with no sign-in. Tokens stay in memory and are never written.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { run, ok, log, local } from "./util.mjs";
+
+const UA = { "User-Agent": "builder-wrapped" };
+export const STATE_FILE = path.join(os.tmpdir(), "builder-wrapped-github-device.json");
+
+// ---------- public calendar (no sign-in): github.com/users/<login>/contributions
+export function parseCalendar(html) {
+  const dates = {}, days = {};
+  for (const m of html.matchAll(/<td[^>]*?data-date="(\d{4}-\d{2}-\d{2})"[^>]*?id="([^"]+)"/g)) dates[m[2]] = m[1];
+  for (const m of html.matchAll(/<td[^>]*?id="([^"]+)"[^>]*?data-date="(\d{4}-\d{2}-\d{2})"/g)) dates[m[1]] = m[2];
+  for (const m of html.matchAll(/<tool-tip[^>]*?for="([^"]+)"[^>]*>([^<]*)<\/tool-tip>/g)) {
+    const d = dates[m[1]]; if (!d) continue;
+    const n = m[2].match(/^([\d,]+) contribution/);
+    days[d] = n ? Number(n[1].replace(/,/g, "")) : 0;
+  }
+  return days;
+}
+async function get(url, opts = {}) {
+  const r = await fetch(url, { ...opts, headers: { ...UA, ...(opts.headers || {}) }, signal: AbortSignal.timeout(20000) });
+  if (r.status === 404 && url.includes("/login/device/code")) throw new Error("GitHub doesn't know the client ID in config.json (githubClientId)");
+  if (!r.ok) throw new Error(`${r.status} from ${new URL(url).host}`);
+  return r;
+}
+async function publicCalendar(login, win) {
+  const now = new Date().getUTCFullYear();
+  let created = Number(win.from.slice(0, 4)) - 6;
+  try { const u = await (await get(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers: { Accept: "application/vnd.github+json" } })).json(); created = Number(String(u.created_at).slice(0, 4)) || created; } catch { /* keep the guess */ }
+  const years = [];
+  for (let y = Math.max(created, now - 15); y <= now; y++) years.push(y);
+  const days = {};
+  await Promise.all(years.map(async (y) => {
+    const html = await (await get(`https://github.com/users/${encodeURIComponent(login)}/contributions?from=${y}-01-01&to=${y}-12-31`)).text();
+    for (const [d, n] of Object.entries(parseCalendar(html))) if (d.startsWith(String(y))) days[d] = n;
+  }));
+  return { login, days };
+}
+
+// ---------- GraphQL, through gh or a device-flow token
+const Q_WINDOW = `query($from: DateTime!, $to: DateTime!) { viewer { login createdAt
+  contributionsCollection(from: $from, to: $to) { contributionYears restrictedContributionsCount
+    totalCommitContributions totalPullRequestContributions totalPullRequestReviewContributions totalIssueContributions totalRepositoryContributions
+    contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }
+    commitContributionsByRepository(maxRepositories: 100) { contributions { totalCount } repository { name isPrivate createdAt primaryLanguage { name } } } } } }`;
+const yearsQuery = (years) => `query { viewer { ${years.map((y) => `y${y}: contributionsCollection(from: "${y}-01-01T00:00:00Z", to: "${y}-12-31T23:59:59Z") { contributionCalendar { weeks { contributionDays { date contributionCount } } } }`).join(" ")} } }`;
+
+function ghQuery(query, vars = {}) {
+  const args = ["api", "graphql", "-f", `query=${query}`];
+  for (const [k, v] of Object.entries(vars)) args.push("-f", `${k}=${v}`);
+  const out = run("gh", args);
+  if (!out) throw new Error("gh api graphql failed");
+  return JSON.parse(out);
+}
+async function tokenQuery(token, query, vars = {}) {
+  const r = await get("https://api.github.com/graphql", { method: "POST", headers: { Authorization: `bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ query, variables: vars }) });
+  const j = await r.json();
+  if (j.errors) throw new Error(j.errors.map((e) => e.message).join("; "));
+  return j;
+}
+async function viaGraphQL(q, win) {
+  // contributionsCollection takes at most a year; our window is one year
+  const vars = { from: `${win.from}T00:00:00Z`, to: `${win.to}T23:59:59Z` };
+  const v = (await q(Q_WINDOW, vars)).data.viewer;
+  const c = v.contributionsCollection;
+  const days = {};
+  const add = (weeks) => { for (const w of weeks) for (const d of w.contributionDays) days[d.date] = d.contributionCount; };
+  add(c.contributionCalendar.weeks);
+  const years = c.contributionYears.filter((y) => y < Number(win.to.slice(0, 4)) + 1);
+  if (years.length) { const yv = (await q(yearsQuery(years))).data.viewer; for (const y of years) for (const w of yv[`y${y}`].contributionCalendar.weeks) for (const d of w.contributionDays) if (!(d.date >= win.from && d.date <= win.to)) days[d.date] = d.contributionCount; }
+  return {
+    login: v.login, days,
+    kinds: { commits: c.totalCommitContributions, pullRequests: c.totalPullRequestContributions, reviews: c.totalPullRequestReviewContributions, issues: c.totalIssueContributions, newRepos: c.totalRepositoryContributions, private: c.restrictedContributionsCount },
+    repos: c.commitContributionsByRepository.map((r) => ({ name: r.repository.name, commits: r.contributions.totalCount, private: r.repository.isPrivate, created: r.repository.createdAt.slice(0, 10), language: r.repository.primaryLanguage && r.repository.primaryLanguage.name })),
+  };
+}
+
+// ---------- device flow: the person approves a code on github.com, in their own browser
+export function openUrl(url) {
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+  try { spawn(cmd, args, { stdio: "ignore", detached: true }).unref(); } catch { /* print only */ }
+}
+export async function deviceStart(clientId, { open = true } = {}) {
+  const r = await get("https://github.com/login/device/code", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, scope: "read:user" }) });
+  const j = await r.json();
+  if (!j.device_code) throw new Error(j.error_description || j.error || "GitHub did not return a code");
+  fs.writeFileSync(STATE_FILE, JSON.stringify({ client_id: clientId, device_code: j.device_code, interval: j.interval || 5, expires: Date.now() + j.expires_in * 1000 }), { mode: 0o600 });
+  if (open) openUrl(j.verification_uri);
+  return { code: j.user_code, url: j.verification_uri, minutes: Math.round(j.expires_in / 60) };
+}
+/** Waits up to maxWaitMs for the person to approve. Returns a token, or null while still waiting. */
+export async function devicePoll(maxWaitMs = 60000) {
+  let s; try { s = JSON.parse(fs.readFileSync(STATE_FILE, "utf8")); } catch { return null; }
+  const end = Math.min(s.expires, Date.now() + maxWaitMs);
+  let wait = s.interval * 1000;
+  while (Date.now() < end) {
+    const r = await get("https://github.com/login/oauth/access_token", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: s.client_id, device_code: s.device_code, grant_type: "urn:ietf:params:oauth:grant-type:device_code" }) });
+    const j = await r.json();
+    if (j.access_token) { fs.rmSync(STATE_FILE, { force: true }); return j.access_token; }
+    if (j.error === "slow_down") wait += 5000;
+    else if (j.error !== "authorization_pending") { fs.rmSync(STATE_FILE, { force: true }); throw new Error(j.error_description || j.error); }
+    await new Promise((res) => setTimeout(res, wait));
+  }
+  if (Date.now() >= s.expires) { fs.rmSync(STATE_FILE, { force: true }); throw new Error("the code expired; run github-login again"); }
+  return null;
+}
+export const devicePending = () => fs.existsSync(STATE_FILE);
+export const ghReady = () => ok("gh", ["auth", "status"]);
+
+/**
+ * mode: auto | gh | device | public | off. Returns { source, login, days, kinds?, repos? } or { source: "none", reason }.
+ * auto = gh if it's signed in, else a finished device sign-in, else the public calendar if a login is known.
+ */
+export async function readGitHub({ mode = "auto", login, win, token }) {
+  try {
+    if (mode === "off") return { source: "none", reason: "turned off" };
+    if (token) return { source: "sign-in", ...(await viaGraphQL((q, v) => tokenQuery(token, q, v), win)) };
+    if ((mode === "gh" || mode === "auto") && ghReady()) return { source: "gh", ...(await viaGraphQL(async (q, v) => ghQuery(q, v), win)) };
+    if (mode === "gh") return { source: "none", reason: "gh is not installed or not signed in (run: gh auth login)" };
+    if ((mode === "public" || mode === "auto") && login) return { source: "public calendar", ...(await publicCalendar(login, win)) };
+    return { source: "none", reason: login ? "no GitHub source chosen" : "no GitHub username found in your repos (pass --login <username>)" };
+  } catch (e) {
+    log(`  GitHub: ${e.message}`);
+    return { source: "none", reason: e.message };
+  }
+}
+
+/** Sum a day map over a date range, inclusive. */
+export function sumDays(days, from, to) { let n = 0; for (const [d, v] of Object.entries(days)) if (d >= from && d <= to) n += v; return n; }
+export const todayLocal = () => local(Date.now()).date;
