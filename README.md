@@ -10,7 +10,7 @@ In Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI or any coding agent, p
 Clone https://github.com/ac14choudhary/Builder-wrapped-skill and follow skill/SKILL.md in it to make my Builder Wrapped.
 ```
 
-Use an agent on your own computer (in a terminal, your editor or the desktop app), not a cloud session: your Wrapped is made from what's on your machine. The agent checks that first, then tells you its plan (what it reads, the one GitHub request, the year, how repo names show) and waits for your go: say go, or tell it what to change. It runs the scan, picks your year's "lyrics" from your own commit messages and opens the result. In a cloud session it stops before reading anything and tells you how to run it on your computer.
+Use an agent on your own computer (in a terminal, your editor or the desktop app), not a cloud session: your Wrapped is made from what's on your machine. The agent checks that first, then tells you its plan (what it reads, the one GitHub request, the year, how repo names show) and waits for your go: say go, or tell it what to change. It runs the scan, writes the story's words from your own commit messages (six lyrics, the tour's titles, the card's line) and opens the result, with those words listed for you to review or change. It's light on your plan: the agent works from a short brief, a few thousand tokens, not your raw data. In a cloud session it stops before reading anything and tells you how to run it on your computer.
 
 ## Or run it yourself
 

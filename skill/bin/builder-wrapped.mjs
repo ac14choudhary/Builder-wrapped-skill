@@ -9,6 +9,7 @@ import { scanGit, guessLogin, findRepos } from "../scan/git.mjs";
 import { scanAI } from "../scan/ai.mjs";
 import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, openUrl, todayLocal } from "../scan/github.mjs";
 import { derive, hideNames } from "../scan/derive.mjs";
+import { brief, applyWords, review } from "../scan/words.mjs";
 import { HOME, addDays, exists, longDate, run } from "../scan/util.mjs";
 import { cloudMarker, inContainer, aiHere, othersOf, judge, PROMPT, LOCAL_WAYS } from "../scan/where.mjs";
 
@@ -95,7 +96,7 @@ function plan(w, win) {
     `- GitHub, the only network request: ${ghUser ? `exact contribution counts from the GitHub CLI, signed in as ${ghUser}` : "your public contribution calendar, no sign-in (your username comes from your repos)"}. If the network is blocked here, it's skipped and the story counts commits.`,
     `- Year: ${flags.year ? String(flags.year) : `the last 12 months, ${longDate(win.from)} to ${longDate(win.to)}`}.`,
     "- Names: repo names show as they are, and your top repo goes on the card. If any are private or client work, say \"hide names\" and they become Project A, B, C.",
-    "- Then I pick your year's lines from your own commit subjects and open the story in your browser. Nothing is uploaded.",
+    "- Then I write the story's words from your own commit subjects (six lyrics, the tour's titles, the card's line), open it in your browser and list those words for you to review. Nothing is uploaded.",
     "Say go, or tell me what to change: other folders, skip GitHub, a calendar year, hide names, or sign in to GitHub for exact counts.",
   ];
 }
@@ -127,12 +128,23 @@ function render() {
   const file = path.join(OUT, "wrapped.json");
   if (!exists(file)) { say(`No ${file} yet. Run the scan first.`); process.exit(1); }
   const w = JSON.parse(fs.readFileSync(file, "utf8"));
+  // The agent's words, if it wrote them: applied, kept inside their frames, and saved into wrapped.json.
+  const wordsFile = path.join(OUT, "words.json");
+  let notes = [];
+  if (exists(wordsFile)) {
+    let words;
+    try { words = JSON.parse(fs.readFileSync(wordsFile, "utf8")); } catch (e) { say(`${wordsFile} isn't valid JSON (${e.message}). Fix it and run render again.`); process.exit(1); }
+    notes = applyWords(w, words);
+    fs.writeFileSync(file, JSON.stringify(w, null, 2));
+  }
   const art = {};
   for (const a of w.card.art) { const p = path.join(SKILL, "viewer/art", a); if (exists(p)) art[a] = `data:image/jpeg;base64,${fs.readFileSync(p).toString("base64")}`; }
   fs.writeFileSync(path.join(OUT, "wrapped-data.js"), `window.__BW__ = ${JSON.stringify({ story: w.story, card: w.card, art })};\n`);
   for (const f of ["index.html", "app.js"]) fs.copyFileSync(path.join(SKILL, "viewer/dist", f), path.join(OUT, f));
   const page = path.join(OUT, "index.html");
   say(`Your Builder Wrapped: ${page}`);
+  for (const l of review(w)) say(l);
+  if (notes.length) { say("Notes on the words:"); for (const n of notes) say(`  - ${n}`); }
   if (!flags["no-open"]) openUrl(page);
 }
 
@@ -169,7 +181,10 @@ async function scan() {
     notRead: ai.notRead, tips: ai.tools.filter((t) => t.tip).map((t) => t.tip),
   };
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, "wrapped.json"), JSON.stringify({ version: 1, generated: todayLocal(), window: win, ...out, sources }, null, 2));
+  const full = { version: 1, generated: todayLocal(), window: win, ...out, sources };
+  fs.writeFileSync(path.join(OUT, "wrapped.json"), JSON.stringify(full, null, 2));
+  fs.writeFileSync(path.join(OUT, "brief.md"), brief(full)); // what the agent reads to write the words
+  fs.rmSync(path.join(OUT, "words.json"), { force: true }); // words for an earlier scan would point at the wrong commits
   const s = out.story;
   say("");
   say(`${s.name}: ${s.unit === "contributions" ? `${s.contributions} contributions, ` : ""}${s.commits} commits in ${s.repos} repos, ${s.activeDays} active days.`);
@@ -178,6 +193,7 @@ async function scan() {
   for (const t of sources.tips) say(`Tip: ${t}`);
   if (sources.github.notOnThisComputer && sources.github.notOnThisComputer.length) say(`On GitHub but not on this computer: ${sources.github.notOnThisComputer.join(", ")}.`);
   say(`Data: ${path.join(OUT, "wrapped.json")}`);
+  say(`Brief for the words: ${path.join(OUT, "brief.md")}`);
   if (!flags["no-render"]) render();
 }
 

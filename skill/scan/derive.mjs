@@ -19,6 +19,8 @@ const FLAVOR = {
 const STOP = new Set("the and for with from into that this then than when what your you our are was were has have had not but all any can will just also more most some only very via per out off too use used using make made new add adds added fix fixes fixed update updates updated remove removes removed refactor feat chore docs test tests readme merge merged branch main master commit commits initial file files code changes change version wip pull request bump move moved rename renamed clean cleanup improve improves improved support tweak tweaks minor small first second back page pages setup over under each both after before like still keep keeps them they their its it's let lets get gets now one two three into onto across around".split(" "));
 const ROUGH = /\b(fuck|shit|damn|crap|wtf|ass|bitch|piss|hell)\b/i;
 const PREFIX = /^(feat|fix|chore|docs|refactor|style|test|perf|build|ci|revert)(\([^)]*\))?!?:\s*/i;
+/** A commit subject as a lyric: a feat: prefix dropped, other prefixes kept. */
+export const tidy = (s) => s.replace(PREFIX, (m) => (/^feat/i.test(m) ? "" : m));
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
@@ -86,11 +88,15 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   const lyricScore = (s) => { const w = s.replace(PREFIX, "").split(/\s+/).length; return (w >= 4 && w <= 12 ? 10 : 0) + (PREFIX.test(s) ? -4 : 0) + (/^[A-Z]/.test(s) ? 2 : 0) + (s.length >= 30 && s.length <= 70 ? 3 : 0); };
   const meta = (c) => `${c.repo} · ${shortDate(c.date)}, ${clock(c.hour, c.minute)}`;
   const candidates = plain.filter((c) => lyricOk(c.subject));
-  const lyrics = [], used = new Set();
+  const lyrics = [], used = new Set(), picked = [];
+  // Six picks from six stretches of the year (by month when there are six months to spread over, else by count), so
+  // a busy autumn doesn't take every line.
+  const lyricMonths = [...new Set(candidates.map((c) => c.date.slice(0, 7)))].sort();
+  const stretch = (c, i) => (lyricMonths.length >= 6 ? Math.floor((lyricMonths.indexOf(c.date.slice(0, 7)) * 6) / lyricMonths.length) : Math.floor((i * 6) / candidates.length));
   for (let k = 0; k < 6; k++) {
-    const slice = candidates.filter((c, i) => Math.floor((i * 6) / candidates.length) === k && !used.has(c.subject.toLowerCase()));
+    const slice = candidates.filter((c, i) => stretch(c, i) === k && !used.has(c.subject.toLowerCase()));
     const pick = slice.sort((a, b) => lyricScore(b.subject) - lyricScore(a.subject) || (a.sha < b.sha ? -1 : 1))[0];
-    if (pick) { used.add(pick.subject.toLowerCase()); lyrics.push([pick.subject.replace(PREFIX, (m) => (/^feat/i.test(m) ? "" : m)), meta(pick)]); }
+    if (pick) { used.add(pick.subject.toLowerCase()); picked.push(pick); lyrics.push([tidy(pick.subject), meta(pick)]); }
   }
 
   // ---- days: busiest, streak, late nights, weekday
@@ -244,15 +250,39 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     stats: [`${streak.n}-DAY STREAK`, langTop[0] ? `${langTop[0][0].toUpperCase()} ${langShare}%` : `${fmt(n)} COMMITS`, `${activeDays} ACTIVE DAYS`, `${short(flagship.name).toUpperCase()} ${flagship.share}% OF COMMITS`],
     days: dayArr, hours, peakHour, brand: `BUILDER WRAPPED ${year}`, dayLabel: `${year}, DAY BY DAY`, peakLabel: `HOURS · ${clock(peakHour)} PEAK`,
   };
-  const pool = { lyrics: candidates.slice(-400).map((c) => [c.subject, meta(c)]), scores: score };
+  // ---- what the agent writes from (out/brief.md): lyric candidates from every month, up to 8 a month and 3 from one
+  // repo, plus the scanner's own picks; what happened on each tour date; every repo name (for hiding names)
+  const order = new Map(C.map((c, i) => [c, i]));
+  const inPool = new Set(picked), seenSub = new Set(picked.map((c) => c.subject.toLowerCase())), candMonths = {};
+  for (const c of candidates) (candMonths[c.date.slice(0, 7)] = candMonths[c.date.slice(0, 7)] || []).push(c);
+  for (const list of Object.values(candMonths)) {
+    const perRepo = {}; let k = list.filter((c) => inPool.has(c)).length;
+    for (const c of list.slice().sort((a, b) => lyricScore(b.subject) - lyricScore(a.subject) || order.get(a) - order.get(b))) {
+      if (k >= 8) break;
+      if (inPool.has(c) || seenSub.has(c.subject.toLowerCase()) || (perRepo[c.repo] || 0) >= 3) continue;
+      inPool.add(c); seenSub.add(c.subject.toLowerCase()); perRepo[c.repo] = (perRepo[c.repo] || 0) + 1; k++;
+    }
+  }
+  const poolC = [...inPool].sort((a, b) => order.get(a) - order.get(b));
+  const tourDays = tourList.map((m) => {
+    const day = C.filter((c) => c.date === m.date), per = {};
+    for (const c of day) per[c.repo] = (per[c.repo] || 0) + 1;
+    const seenDay = new Set();
+    const said = plain.filter((c) => c.date === m.date && !seenDay.has(c.subject.toLowerCase()) && seenDay.add(c.subject.toLowerCase())).sort((a, b) => lyricScore(b.subject) - lyricScore(a.subject) || order.get(a) - order.get(b)).slice(0, 6).sort((a, b) => order.get(a) - order.get(b));
+    return { date: m.date, n: day.length, repos: top(per, 3), subjects: said.map((c) => [c.subject, c.repo]) };
+  });
+  const pool = { lyrics: poolC.map((c) => [c.subject, meta(c), c.date]), picked: picked.map((c) => poolC.indexOf(c) + 1), tour: tourDays, repos: repoList.map((r) => r.name), scores: score };
   return { story, card, pool };
 }
 
 /** Swap repo names for neutral labels everywhere they appear (for sharing a story without private names). */
 export function hideNames(out) {
-  const names = [...new Set([...out.story.repoNames, ...out.story.top5.map(([r]) => r), out.story.flagship.name])];
+  const names = [...new Set([...out.story.repoNames, ...out.story.top5.map(([r]) => r), out.story.flagship.name, ...((out.pool && out.pool.repos) || [])])].filter((r) => r && r !== "—");
   const map = Object.fromEntries(names.map((r, i) => [r, `Project ${String.fromCharCode(65 + (i % 26))}${i >= 26 ? Math.floor(i / 26) : ""}`]));
-  const swap = (s) => (typeof s !== "string" ? s : names.reduce((t, r) => t.split(r).join(map[r]), s));
+  // Longest first, as whole words in any case, so "site" can't eat "site-v2" and "app" can't eat "happy".
+  const esc = (r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const rules = [...names].sort((a, b) => b.length - a.length).map((r) => [new RegExp(`(?<![\\w-])${esc(r)}(?![\\w-])`, "gi"), map[r]]);
+  const swap = (s) => (typeof s !== "string" ? s : rules.reduce((t, [re, to]) => t.replace(re, to), s));
   const walk = (v) => (Array.isArray(v) ? v.map(walk) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)])) : swap(v));
-  return { ...out, story: walk(out.story), card: { ...walk(out.card), stats: walk(out.card.stats).map((s) => s.toUpperCase()) }, pool: { ...out.pool, lyrics: walk(out.pool.lyrics) } };
+  return { ...out, story: walk(out.story), card: { ...walk(out.card), stats: walk(out.card.stats).map((s) => s.toUpperCase()) }, pool: walk(out.pool) };
 }
