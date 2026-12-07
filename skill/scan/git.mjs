@@ -92,8 +92,8 @@ function surfacesOf(dir) {
  * Read every commit in the window from every repo, keeping only metadata.
  * Returns { repos, mine: [...commits by the person], agentCommits, others, identity }.
  */
-export function scanGit({ roots, from, to, login }) {
-  const dirs = findRepos(roots);
+export function scanGit({ roots, dirs: found, from, to, login }) {
+  const dirs = found || findRepos(roots);
   log(`  git: ${dirs.length} checkouts found`);
   const gName = run("git", ["config", "--global", "user.name"]).trim();
   const emails = new Set([run("git", ["config", "--global", "user.email"]).trim().toLowerCase()].filter(Boolean));

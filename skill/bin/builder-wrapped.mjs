@@ -5,15 +5,17 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanGit, guessLogin } from "../scan/git.mjs";
+import { scanGit, guessLogin, findRepos } from "../scan/git.mjs";
 import { scanAI } from "../scan/ai.mjs";
 import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, openUrl, todayLocal } from "../scan/github.mjs";
 import { derive, hideNames } from "../scan/derive.mjs";
-import { HOME, addDays, exists } from "../scan/util.mjs";
+import { HOME, addDays, exists, longDate, run } from "../scan/util.mjs";
+import { cloudMarker, inContainer, aiHere, othersOf, judge, PROMPT, LOCAL_WAYS } from "../scan/where.mjs";
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const HELP = `Builder Wrapped: your year of building, read from this computer.
 
+  node bin/builder-wrapped.mjs preflight          check this is your own computer and show the plan (reads nothing)
   node bin/builder-wrapped.mjs [scan] [options]   scan, write the story, open it
   node bin/builder-wrapped.mjs render [--out dir]  rebuild the page from wrapped.json (after editing it)
   node bin/builder-wrapped.mjs github-login        get a code to sign in to GitHub (needs a client ID)
@@ -27,6 +29,7 @@ Options
   --name <first name>    the name the story greets
   --hide-names           replace repo names with Project A, B, C…
   --out <dir>            where to write (default: ${path.join(SKILL, "out")})
+  --anywhere             scan even on a cloud machine with nothing of yours on it
   --no-open              don't open the page when it's done`;
 
 // ---------- arguments
@@ -43,6 +46,7 @@ const OUT = path.resolve(String(flags.out || path.join(SKILL, "out")).replace(/^
 const config = (() => { try { return JSON.parse(fs.readFileSync(path.join(SKILL, "config.json"), "utf8")); } catch { return {}; } })();
 const CLIENT_ID = process.env.BW_GITHUB_CLIENT_ID || config.githubClientId || "";
 const say = (s = "") => process.stdout.write(`${s}\n`);
+process.stdout.on("error", (e) => { if (e.code === "EPIPE") process.exit(0); throw e; }); // piped into head, say
 
 function windowFromFlags() {
   const today = todayLocal();
@@ -63,6 +67,61 @@ async function githubLogin() {
   say("When you've approved it, run the scan again with --github device.");
 }
 
+// ---------- where this is running: their own computer, or a cloud machine with none of their work on it
+const where = (dirs) => judge({ marker: cloudMarker(), container: inContainer(), checkouts: othersOf(dirs, SKILL).length, ai: aiHere() });
+const and = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
+const repoCount = (n) => (n === 0 ? "no git repos besides this one" : n === 1 ? "one git repo besides this one" : `${n} git repos`);
+/** What to tell someone on a cloud machine: why it stops, and how to run it on their own computer. */
+function handoff(w) {
+  const what = w.marker ? `is ${w.marker.name}` : "looks like a cloud machine";
+  const ways = w.marker && LOCAL_WAYS[w.marker.harness] ? [LOCAL_WAYS[w.marker.harness]] : ["claude", "codex", "cursor", "copilot"].map((k) => LOCAL_WAYS[k]);
+  return [
+    `Builder Wrapped is made from what's on your own computer: your git repos and the logs your AI coding tools keep there. This ${what}, with ${repoCount(w.checkouts)} and no AI-tool history, so a Wrapped made here would be empty or wrong. Nothing has been read.`,
+    "Run it on your computer instead. It takes a few minutes, and nothing is uploaded:",
+    ...ways.map((x) => `  - ${x}`),
+    "Then paste the same prompt there:",
+    `  ${PROMPT}`,
+  ];
+}
+/** The plan to show before scanning: what it reads, the one network request, the window, names. */
+function plan(w, win) {
+  const name = run("git", ["config", "--global", "user.name"]).trim();
+  const ghUser = run("gh", ["config", "get", "-h", "github.com", "user"]).trim();
+  const tools = aiHere().map((t) => t.name);
+  const roots = flags.roots ? String(flags.roots) : "your home folder";
+  return [
+    `- Reads your git repos in ${roots} (${repoCount(w.checkouts)}) for your commits${name ? ` as ${name}` : ""}: dates, repo names, subjects and which kinds of files changed, plus project files like package.json to see where things run. Never code or diffs.`,
+    tools.length ? `- Reads the activity logs ${and(tools)} keep here, for when you used them: times, counts and model names. It never copies a prompt or a reply.` : "- No AI tools' logs here, so the story leaves them out.",
+    `- GitHub, the only network request: ${ghUser ? `exact contribution counts from the GitHub CLI, signed in as ${ghUser}` : "your public contribution calendar, no sign-in (your username comes from your repos)"}. If the network is blocked here, it's skipped and the story counts commits.`,
+    `- Year: ${flags.year ? String(flags.year) : `the last 12 months, ${longDate(win.from)} to ${longDate(win.to)}`}.`,
+    "- Names: repo names show as they are, and your top repo goes on the card. If any are private or client work, say \"hide names\" and they become Project A, B, C.",
+    "- Then I pick your year's lines from your own commit subjects and open the story in your browser. Nothing is uploaded.",
+    "Say go, or tell me what to change: other folders, skip GitHub, a calendar year, hide names, or sign in to GitHub for exact counts.",
+  ];
+}
+function preflight() {
+  const win = windowFromFlags();
+  const roots = flags.roots ? String(flags.roots).split(",").map((r) => path.resolve(r.trim().replace(/^~/, HOME))) : [HOME];
+  const w = where(findRepos(roots));
+  say(`where: ${w.where}${w.marker ? ` (${w.marker.name})` : w.container ? " (a container or a headless root shell)" : ""}`);
+  if (w.where === "cloud" && !flags.anywhere) {
+    say("Don't scan here. Tell the person this, in a few lines of your own words, and stop:");
+    for (const l of handoff(w)) say(`  ${l}`);
+    say("Only if they tell you their work really lives on this machine: run preflight again with --anywhere for the plan.");
+    return;
+  }
+  if (w.where === "thin") {
+    say(`Almost nothing here: ${repoCount(w.checkouts)} and no AI-tool history. Open your message with this, then give the plan:`);
+    say(`  This computer has almost nothing of yours on it (${repoCount(w.checkouts)}, no AI-tool history), so a Wrapped made here would be thin. If your code lives on another computer, run it there instead with the same prompt: ${PROMPT}`);
+  }
+  if (w.where === "cloud") say("They said their work lives on this machine, so go on here.");
+  else if (w.marker) say(`This is ${w.marker.name}, but their work is on it, so treat it like their own computer.`);
+  say("Show the person this plan in one message, in your own words, and wait for their go. Ask nothing else:");
+  for (const l of plan(w, win)) say(`  ${l}`);
+  say("When they say go: node bin/builder-wrapped.mjs --no-open --no-render" + (flags.roots ? ` --roots ${flags.roots}` : "") + (flags.year ? ` --year ${flags.year}` : "") + (flags.anywhere ? " --anywhere" : ""));
+  say("Their changes, as options: other folders --roots ~/code,~/work · skip GitHub --github off · a calendar year --year 2026 · hide names --hide-names · their username --login <name> · sign in: see SKILL.md.");
+}
+
 // ---------- the page: the viewer plus one data file, so it opens straight from disk
 function render() {
   const file = path.join(OUT, "wrapped.json");
@@ -79,6 +138,10 @@ function render() {
 
 async function scan() {
   const win = windowFromFlags();
+  // First, before any sign-in or reading: a cloud machine with none of their work on it gets the way to run it locally.
+  const roots = flags.roots ? String(flags.roots).split(",").map((r) => path.resolve(r.trim().replace(/^~/, HOME))) : [HOME];
+  const dirs = findRepos(roots); const here = where(dirs);
+  if (here.where === "cloud" && !flags.anywhere) { for (const l of handoff(here)) say(l); say("(If your work really lives on this machine, run again with --anywhere.)"); process.exit(4); }
   const mode = String(flags.github || "auto");
   let token = null;
   if (mode === "device") {
@@ -88,14 +151,13 @@ async function scan() {
     if (!token && devicePending()) { say("Not approved yet. Approve the code on github.com, then run this again."); process.exit(3); }
   }
   say(`Reading ${win.from} → ${win.to} on this computer…`);
-  const roots = flags.roots ? String(flags.roots).split(",").map((r) => path.resolve(r.trim().replace(/^~/, HOME))) : [HOME];
-  const git = scanGit({ roots, ...win, login: flags.login });
+  const git = scanGit({ roots, dirs, ...win, login: flags.login });
   const login = flags.login ? String(flags.login) : guessLogin(git.repos);
   const ai = scanAI(win);
   if (!token && mode !== "off" && !(mode === "gh" || (mode === "auto" && ghReady()))) say(login ? `GitHub: reading the public contribution calendar of ${login} (--github off to skip).` : "GitHub: no username found in your repos; pass --login <username> to add your contribution calendar.");
   const gh = await readGitHub({ mode: token ? "device" : mode, login, win, token });
   token = null;
-  if (!git.mine.length && !(gh.days && Object.keys(gh.days).length)) { say("No commits of yours found in that window. Try --roots with the folders you keep code in, or --year."); process.exit(1); }
+  if (!git.mine.length && !(gh.days && Object.keys(gh.days).length)) { say(here.thin ? "No commits of yours found, and there's almost nothing on this computer. If your code lives on another computer, run Builder Wrapped there; otherwise try --roots with the folders you keep code in." : "No commits of yours found in that window. Try --roots with the folders you keep code in, or --year."); process.exit(1); }
   const name = String(flags.name || (git.identity.name || os.userInfo().username).split(/\s+/)[0]);
   let out = derive({ win, name, git, ai, gh, opts: { role: flags.role, rhythm: flags.rhythm } });
   if (flags["hide-names"]) out = hideNames(out);
@@ -119,6 +181,6 @@ async function scan() {
   if (!flags["no-render"]) render();
 }
 
-const main = { scan, render: async () => render(), "github-login": githubLogin, help: async () => say(HELP) }[cmd];
+const main = { scan, preflight: async () => preflight(), render: async () => render(), "github-login": githubLogin, help: async () => say(HELP) }[cmd];
 if (!main || flags.help) { say(HELP); process.exit(main ? 0 : 1); }
 await main().catch((e) => { say(`Stopped: ${e.message}`); process.exit(1); });

@@ -10,7 +10,7 @@ In Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI or any coding agent, p
 Clone https://github.com/ac14choudhary/Builder-wrapped-skill and follow skill/SKILL.md in it to make my Builder Wrapped.
 ```
 
-The agent tells you what it will read, asks where your code lives and whether to include GitHub, runs the scan, picks your year's "lyrics" from your own commit messages, checks repo names with you, and opens the result.
+Use an agent on your own computer (in a terminal, your editor or the desktop app), not a cloud session: your Wrapped is made from what's on your machine. The agent checks that first, then tells you its plan (what it reads, the one GitHub request, the year, how repo names show) and waits for your go: say go, or tell it what to change. It runs the scan, picks your year's "lyrics" from your own commit messages and opens the result. In a cloud session it stops before reading anything and tells you how to run it on your computer.
 
 ## Or run it yourself
 
@@ -45,6 +45,7 @@ The story works with a keyboard (Space or Enter starts, arrows move between fram
 
 ## Limits
 
+- It needs your own computer. Cloud sessions (Claude Code on the web, Codex cloud, Cursor's cloud agents, Copilot's coding agent, Codespaces) have none of your repos or AI history, so it stops there and says how to run it locally. If your work really lives on that machine, `--anywhere` scans it anyway.
 - It sees one computer. Repos you never cloned here are missing, unless you sign in to GitHub (the scan lists them so you can clone them and run again).
 - AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`; the scan tells you when that applies.
 - Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs; their commits still count.
