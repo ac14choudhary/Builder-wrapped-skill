@@ -4,7 +4,7 @@ declare const CARD_FONTS: [string, string, string, string][];
 const NOUN: Record<string, string> = { shapeshifter: "shapeshifter", sparkplug: "sketchbook", captain: "flagship", architect: "gardener", perfectionist: "refiner", maestro: "conductor", headliner: "crowd", tagteam: "pair" };
 const IMG = (src: string, alt: string) => (src ? <img src={src} alt={alt} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null);
 async function paintCard(): Promise<CardSlotProps> {
-  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement } };
+  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement & { lit?: HTMLCanvasElement } } };
   await Promise.all(CARD_FONTS.map(async ([fam, style, weight, b64]) => { try { const f = new FontFace(fam, `url(data:font/woff2;base64,${b64})`, { style, weight }); (document.fonts as unknown as { add: (x: FontFace) => void }).add(await f.load()); } catch { /* falls back to system fonts */ } }));
   const card = BWD.card, art = BWD.art || {};
   const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = art[src] || src; });
@@ -12,14 +12,14 @@ async function paintCard(): Promise<CardSlotProps> {
   const faces: string[] = [];
   for (const v of views) faces.push((await g.CardV3.paint(card, v, load, "fade")).toDataURL("image/png"));
   const tot = D.langs.reduce((s: number, l: [string, number]) => s + l[1], 0);
-  const back = g.BuilderCards.back({
+  const bc = g.BuilderCards.back({
     rhythm: card.rhythm, noun: NOUN[card.id] || "shapeshifter", login: "", name: D.name, year: D.year, unit: D.unit === "contributions" ? "Contributions" : "Commits",
     contributions: D.contributions, prev: D.prev, peakHour: D.peakHour, hours: D.hours, streak: D.streak.n, surfaces: D.surfaces.slice(0, 5),
     flagship: { name: D.flagship.name, share: D.flagship.share / 100 }, languages: tot ? D.langs.slice(0, 5) : [["None", 1]],
     title: `The ${D.archetype.join(" ")}`, footer: `${D.window} · this computer`, serialText: `No. ${card.serial}`,
     why: [`Why this card: ${D.archetypeStats[0].join(" ")},`, `and ${D.archetypeStats[1].join(" ")}.`],
-  }).toDataURL("image/png");
-  return { front: faces[0], views: faces, back, renderImg: IMG };
+  });
+  return { front: faces[0], views: faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG };
 }
 function App() {
   const [card, setCard] = useState<CardSlotProps>({ front: "", views: [], back: "", renderImg: IMG });

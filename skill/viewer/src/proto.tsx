@@ -85,7 +85,7 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
 
 type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
 type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean };
-type CardSlotProps = { front: string; views: string[]; back: string; renderImg: (src: string, alt: string) => ReactNode };
+type CardSlotProps = { front: string; views: string[]; back: string; backLit?: string; renderImg: (src: string, alt: string) => ReactNode };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
 // Display text is drawn for short words. A long name, repo or role shrinks until it fits the column: on one line
 // down to half its size, then wrapping after spaces and hyphens onto up to `wrap` lines; never below 24px.
@@ -445,6 +445,8 @@ function FrameArchetype(c: FrameCtx) {
 const CARD_ALT = `${BWD.card.xp} XP. ${BWD.card.moves.map((m: { name: string; text: string; value: string }) => `${m.name}: ${m.text}, ${m.value}`).join(". ")}. Weakness: ${BWD.card.weakness.join(", ")}.`;
 const CARD_DESC = `${D.archetype.join(" ")} card. ${CARD_ALT}`;
 const VIEW_NAMES = (n: number) => (n > 2 ? ["idle", "morph", "stats"] : ["idle", "stats"]);
+// The back is glossy plastic: a band of its lit copy shows through this mask, and the band slides a little as the card tilts.
+const GLOSS = "linear-gradient(105deg, transparent 36%, rgba(0,0,0,0.4) 44%, #000 48%, rgba(0,0,0,0.36) 51%, transparent 57%, transparent 61%, rgba(0,0,0,0.5) 62.5%, transparent 64%)";
 function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string }) {
   const desc = p.descId || "bw-card-desc";
   const [tilt, setTilt] = useState<[number, number]>([0, 0]); const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false);
@@ -465,7 +467,8 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
         onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.flip) setFlipped(!flipped); }}
         style={{ all: "unset", display: "block", cursor: p.flip ? "pointer" : "default", width: p.w, height: h, position: "relative", transformStyle: "preserve-3d", transform: `scale(${press ? 0.96 : 1}) rotateY(${tx + (flipped ? 180 : 0)}deg) rotateX(${ty}deg)`, transition: touched.current || !p.lenticular ? `transform 600ms ${EASE}` : "none" }}>
         <div style={face}>{(p.lenticular ? p.card.views : [p.card.front]).map((src: string, i: number) => <div key={src} style={{ position: "absolute", inset: 0, opacity: i === vi ? 1 : 0, transition: "opacity 160ms linear" }}>{p.card.renderImg(src, `${D.archetype.join(" ")} card, ${p.lenticular ? VIEW_NAMES(n)[i] + " view" : "front"}`)}</div>)}</div>
-        <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}</div>
+        <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}
+          {p.card.backLit ? <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", WebkitMaskImage: GLOSS, maskImage: GLOSS, WebkitMaskSize: "300% 100%", maskSize: "300% 100%", WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskPosition: `${50 + tx * 1.25}% 0`, maskPosition: `${50 + tx * 1.25}% 0`, transition: touched.current || !p.lenticular ? `mask-position 600ms ${EASE}, -webkit-mask-position 600ms ${EASE}` : "none" }}>{p.card.renderImg(p.card.backLit, "")}</div> : null}</div>
       </Tag>{p.flip ? <span id={desc} hidden>{CARD_DESC}</span> : null}
     </div>
     {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} />)}</div> : null}

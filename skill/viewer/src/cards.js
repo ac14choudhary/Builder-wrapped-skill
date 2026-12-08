@@ -327,44 +327,108 @@
     return out;
   }
 
-  /** Card back: matte paper stat bento (WS-B). */
+  /** Card back: glossy plastic with matte stat tiles. The body is smooth and lit from the top left, with no grain;
+      only the tiles carry a fine grain (a matte coat), painted under the type so every word stays crisp.
+      Every tile keeps 24 px inside: label on top, value under it, its picture on the bottom line. */
   function back(d) {
     const R = RHYTHMS[d.rhythm], N = NOUNS[d.noun], seed = hashStr(d.login + "back");
-    const out = mk(), o = out.getContext("2d", { willReadFrequently: true }), A = layer(), B = layer();
-    const col = 144, gut = 16, X = (c) => M + c * (col + gut), Wd = (n) => n * col + (n - 1) * gut;
+    const out = mk(), o = out.getContext("2d", { willReadFrequently: true }), mask = layer(), shine = layer();
+    const P = 24, TR = 20, col = 144, gut = 16, X = (c) => M + c * (col + gut), Wd = (n) => n * col + (n - 1) * gut;
     const tiles = { hero: [0, 192, 2, 2], peak: [2, 192, 2, 1], streak: [2, 352, 2, 1], surf: [0, 512, 2, 1], flag: [2, 512, 2, 1], lang: [0, 672, 4, 1] };
     const box = (t) => [X(t[0]), t[1], Wd(t[2]), t[3] * col + (t[3] - 1) * gut];
-    // tile tints: ink B flat 12% tone (halftoned), hero solid ink A
-    const tone = layer();
-    for (const [k, t] of Object.entries(tiles)) { const [x, y, w, h] = box(t); if (k === "hero") { A.x.fillStyle = K(0.94); A.x.beginPath(); A.x.roundRect(x, y, w, h, 20); A.x.fill(); } else { tone.x.fillStyle = K(0.1); tone.x.beginPath(); tone.x.roundRect(x, y, w, h, 20); tone.x.fill(); } }
-    halftone(alphaOf(tone.x), B.x, 75, 3);
-    // mini viz in inks
-    { const [x, y, w, h] = box(tiles.peak), hrs = d.hours, mx = Math.max(...hrs); for (let i = 0; i < 24; i++) { const n = Math.max(1, Math.round((hrs[i] / mx) * 5)); for (let k = 0; k < 5; k++) { const ink = i === d.peakHour ? A.x : B.x; ink.fillStyle = K(k < n ? 1 : 0.25); ink.beginPath(); ink.arc(x + 20 + i * ((w - 40) / 23), y + h - 22 - k * 10, 3.2, 0, 7); ink.fill(); } } }
-    { const [x, y, w, h] = box(tiles.streak); for (let i = 0; i < d.streak; i++) { A.x.fillStyle = K(1); A.x.fillRect(x + 20 + i * ((w - 40 - 4) / (d.streak - 1)), y + h - 44, 4, 24); } }
-    { const [x, y, w, h] = box(tiles.flag); B.x.fillStyle = K(0.35); B.x.beginPath(); B.x.roundRect(x + 20, y + h - 32, w - 40, 12, 6); B.x.fill(); A.x.fillStyle = K(1); A.x.beginPath(); A.x.roundRect(x + 20, y + h - 32, (w - 40) * d.flagship.share, 12, 6); A.x.fill(); }
-    { const [x, y, w, h] = box(tiles.lang), tot = d.languages.reduce((s, l) => s + l[1], 0); let cx = x + 20; d.languages.forEach((l, i) => { const lw = (w - 40 - 3 * (d.languages.length - 1)) * (l[1] / tot), ink = i === 0 ? A.x : B.x; ink.fillStyle = K(i === 0 ? 1 : Math.max(0.3, 0.9 - i * 0.15)); ink.beginPath(); ink.roundRect(cx, y + h - 40, lw, 16, 6); ink.fill(); cx += lw + 3; }); }
-    { const [x, y, w, h] = box(tiles.surf), shapes = { Web: [44, 28, 4], iOS: [22, 40, 6], Expo: [32, 32, 16], Mac: [34, 34, 9] }; d.surfaces.forEach((s, i) => { const [sw, sh, rad] = shapes[s] || [30, 30, 6], ink = i % 2 ? B.x : A.x; ink.fillStyle = K(0.92); ink.beginPath(); ink.roundRect(x + w - 40 - (d.surfaces.length - 1 - i) * 52 - sw / 2, y + h - 32 - sh, sw, sh, rad); ink.fill(); }); }
-    composite(o, [{ ctx: A.x, color: R.a }, { ctx: B.x, color: R.b }], [[0, 0], [2, -1]], seed);
-    o.save(); o.globalCompositeOperation = "multiply"; o.fillStyle = INK; o.textBaseline = "alphabetic";
-    o.font = `500 14px ${FONT.mono}`; o.letterSpacing = "1.1px"; o.fillText("BUILDER WRAPPED", M, 64); o.textAlign = "right"; o.fillText(String(d.year), W - M, 64); o.textAlign = "left"; o.letterSpacing = "0px";
-    o.font = `italic 400 44px ${FONT.serif}`; o.fillText(d.title || `The ${R.label} ${N.label}`, M - 2, 128);
-    o.font = `500 18px ${FONT.sans}`; o.fillText(d.login ? `${d.name} · @${d.login}` : d.name, M, 160);
-    const label = (t, x, y) => { o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText(t.toUpperCase(), x, y); o.letterSpacing = "0px"; };
+    const ca = hex(R.a), cb = hex(R.b), inkA = (al = 1) => `rgba(${ca},${al})`, inkB = (al = 1) => `rgba(${cb},${al})`;
+    const tint = `rgb(${PAPER.map((p, k) => Math.round(p * (1 - 0.13 * (1 - cb[k] / 255))))})`; // ink B at 13%, as if overprinted
+    const tilePath = (k) => { const [x, y, w, h] = box(tiles[k]), p = new Path2D(); p.roundRect(x, y, w, h, TR); return p; };
+    const card = new Path2D(); card.roundRect(0, 0, W, H, 32);
+    o.save(); o.clip(card);
+    // ---- body: smooth plastic, lit from the top left
+    let g = o.createLinearGradient(0, 0, W * 0.55, H); g.addColorStop(0, "rgb(248,244,237)"); g.addColorStop(1, "rgb(229,221,208)"); o.fillStyle = g; o.fillRect(0, 0, W, H);
+    // ---- tiles: flat matte panels, each a touch recessed (a soft inner shadow along its top edge)
+    for (const k of Object.keys(tiles)) {
+      const p = tilePath(k), [x, y, w, h] = box(tiles[k]);
+      o.fillStyle = k === "hero" ? inkA() : tint; o.fill(p); mask.x.fill(p);
+      o.save(); o.clip(p); const hole = new Path2D(); hole.rect(x - 40, y - 40, w + 80, h + 80); hole.roundRect(x, y, w, h, TR);
+      o.shadowColor = "rgba(26,26,31,0.16)"; o.shadowBlur = 6; o.shadowOffsetY = 2; o.fillStyle = "#000"; o.fill(hole, "evenodd"); o.restore();
+      g = o.createLinearGradient(x, y, x + w * 0.4, y + h); g.addColorStop(0, "rgba(255,255,255,0.14)"); g.addColorStop(1, "rgba(255,255,255,0)"); o.fillStyle = g; o.fill(p);
+    }
+    // ---- the pictures, one ink each
+    { const [x, y, w, h] = box(tiles.peak), hrs = d.hours, mx = Math.max(1, ...hrs), bw = 6, pitch = (w - 2 * P - bw) / 23, base = y + h - P; // 24 hours, the peak in ink A
+      for (let i = 0; i < 24; i++) { const bx = x + P + i * pitch;
+        if (!hrs[i]) { o.fillStyle = inkB(0.32); o.beginPath(); o.arc(bx + bw / 2, base - 1.5, 1.5, 0, 7); o.fill(); continue; }
+        const bh = 6 + 14 * (hrs[i] / mx); o.fillStyle = i === d.peakHour ? inkA() : inkB(); o.beginPath(); o.roundRect(bx, base - bh, bw, bh, 3); o.fill(); } }
+    { const [x, y, w, h] = box(tiles.streak), n = Math.max(1, Math.min(d.streak, 366)), room = w - 2 * P; // a dot a day, wrapped like the story's streak, the last in ink A
+      let pitch = 10, per = 1, rows = 1; for (pitch of [10, 8, 6, 5, 4]) { per = Math.floor((room - pitch * 0.7) / pitch) + 1; rows = Math.ceil(n / per); if (rows * pitch <= 30) break; }
+      const r = pitch * 0.35, top = y + h - P - (rows - 1) * pitch - r;
+      for (let i = 0; i < n; i++) { o.fillStyle = i === n - 1 ? inkA() : inkB(); o.beginPath(); o.arc(x + P + r + (i % per) * pitch, top + Math.floor(i / per) * pitch, r, 0, 7); o.fill(); } }
+    { const [x, y, w, h] = box(tiles.flag), bx = x + P, bwid = w - 2 * P, by = y + h - P - 12; // share of commits
+      o.fillStyle = inkB(0.24); o.beginPath(); o.roundRect(bx, by, bwid, 12, 6); o.fill();
+      o.fillStyle = inkA(); o.beginPath(); o.roundRect(bx, by, Math.max(12, bwid * Math.min(1, d.flagship.share)), 12, 6); o.fill(); }
+    const langs = d.languages, tot = langs.reduce((s, l) => s + l[1], 0) || 1, langAl = (i) => (i === 0 ? 1 : [0.92, 0.66, 0.44, 0.28][i - 1] ?? 0.24);
+    { const [x, y, w, h] = box(tiles.lang), gap = 4, bwid = w - 2 * P - gap * (langs.length - 1); let cx = x + P; // one bar, split by commits
+      langs.forEach((l, i) => { const lw = Math.max(4, bwid * (l[1] / tot)); o.fillStyle = i === 0 ? inkA() : inkB(langAl(i)); o.beginPath(); o.roundRect(cx, y + h - P - 12, lw, 12, 6); o.fill(); cx += lw + gap; }); }
+    const SHAPE = { Web: [16, 11, 2.5], iOS: [9, 16, 2.5], Android: [9, 16, 2.5], Watch: [11, 13, 3.5], Expo: [14, 14, 7], Mac: [14, 14, 4], Desktop: [16, 11, 2.5] };
+    const surfX = (i) => { const [x, y] = box(tiles.surf); return [x + 144, y + P + 10 + i * 21.5]; };
+    d.surfaces.slice(0, 5).forEach((s, i) => { const [sw, sh, rad] = SHAPE[s] || [12, 12, 3.5], [lx, b] = surfX(i); // a legend: shape, then name
+      o.fillStyle = i % 2 ? inkB() : inkA(); o.beginPath(); o.roundRect(lx + 8 - sw / 2, b - 5 - sh / 2, sw, sh, rad); o.fill(); });
+    // ---- the matte coat: a fine grain inside the tiles only, under the type
+    grainIn(o, mask.x, seed + 3, 9 / 255);
+    // ---- gloss: a broad bloom from the top left, full on the plastic and faint on the matte tiles. The long specular
+    //      streak is in the page: `lit` is this card with the light full on it, and the story shows a band of it that moves
+    //      as the card tilts (CardSlot). Both carry the same type, so the words stay one dark ink wherever the light falls.
+    const body = new Path2D(); body.rect(0, 0, W, H); for (const k of Object.keys(tiles)) body.addPath(tilePath(k));
+    const coat = (c, onBody, onTiles, paint) => { c.save(); c.clip(body, "evenodd"); c.globalAlpha = onBody; paint(c); c.restore(); for (const k of Object.keys(tiles)) { c.save(); c.clip(tilePath(k)); c.globalAlpha = onTiles; paint(c); c.restore(); } };
+    { const s = shine.x;
+      g = s.createRadialGradient(W * 0.16, H * 0.04, 0, W * 0.16, H * 0.04, 640); g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.5, "rgba(255,255,255,0.18)"); g.addColorStop(1, "rgba(255,255,255,0)"); s.fillStyle = g; s.fillRect(0, 0, W, H);
+      g = s.createLinearGradient(0, H * 0.7, 0, H); g.addColorStop(0, "rgba(26,26,31,0)"); g.addColorStop(1, "rgba(26,26,31,0.05)"); s.fillStyle = g; s.fillRect(0, 0, W, H);
+      coat(o, 1, 0.26, (c) => c.drawImage(shine.c, 0, 0)); }
+    const lit = mk(), l = lit.getContext("2d"); l.drawImage(out, 0, 0); l.save(); l.clip(card);
+    coat(l, 0.74, 0.18, (c) => { c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }); l.restore();
+    // ---- type, one ink (on the card and on its lit copy)
+    const type = (o) => {
+    o.fillStyle = INK; o.textBaseline = "alphabetic";
+    const label = (t, x, y, opts = {}) => { o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.9px"; o.textAlign = opts.right ? "right" : "left"; o.fillText(t.toUpperCase(), x, y); o.textAlign = "left"; o.letterSpacing = "0px"; };
+    const clip1 = (t, font, maxW, ls = "0px") => { o.font = font; o.letterSpacing = ls; let s = t; if (o.measureText(t).width > maxW) { while (s.length > 1 && o.measureText(s + "…").width > maxW) s = s.slice(0, -1); s = s.trimEnd() + "…"; } o.letterSpacing = "0px"; return s; };
     const val = (t, x, y, s) => { o.font = `600 ${s}px ${FONT.sans}`; o.letterSpacing = `${(-0.03 * s).toFixed(1)}px`; o.fillText(t, x, y); o.letterSpacing = "0px"; };
-    { const [x, y] = box(tiles.hero); label(d.unit || "Contributions", x + 24, y + 40); val(String(d.contributions), x + 20, y + 200, 108); label(`${d.prev} the year before`, x + 24, y + 264); }
-    { const [x, y] = box(tiles.peak); label("Peak hour", x + 20, y + 32); val(hourLabel(d.peakHour), x + 20, y + 80, 44); }
-    { const [x, y] = box(tiles.streak); label("Longest streak", x + 20, y + 32); val(`${d.streak} days`, x + 20, y + 80, 44); }
-    { const [x, y] = box(tiles.surf); label("Surfaces", x + 20, y + 32); val(String(d.surfaces.length), x + 20, y + 80, 44); o.font = `500 12px ${FONT.mono}`; o.textAlign = "center"; d.surfaces.forEach((s, i) => o.fillText(s, x + Wd(2) - 40 - (d.surfaces.length - 1 - i) * 52, y + 132)); o.textAlign = "left"; }
-    { const [x, y] = box(tiles.flag); label(`Flagship · ${d.flagship.name}`, x + 20, y + 32); val(`${Math.round(d.flagship.share * 100)}%`, x + 20, y + 80, 44); }
-    { const [x, y, w] = box(tiles.lang), tot = d.languages.reduce((s, l) => s + l[1], 0); label("Languages by commit", x + 20, y + 32); val(`${d.languages[0][0]} ${Math.round((d.languages[0][1] / tot) * 100)}%`, x + 20, y + 80, 44);
-      o.font = `500 12px ${FONT.mono}`; o.textAlign = "right"; o.fillText(d.languages.slice(1, 4).map((l) => `${l[0]} ${Math.round((l[1] / tot) * 100)}%`).join("  "), x + w - 20, y + 80); o.textAlign = "left"; }
+    o.font = `500 14px ${FONT.mono}`; o.letterSpacing = "1.1px"; o.fillText("BUILDER WRAPPED", M, 64); o.textAlign = "right"; o.fillText(String(d.year), W - M, 64); o.textAlign = "left"; o.letterSpacing = "0px";
+    const title = d.title || `The ${R.label} ${N.label}`, ts = fitSize(o, title, (s) => `italic 400 ${s}px ${FONT.serif}`, [44, 40, 36, 32], W - 2 * M);
+    o.font = `italic 400 ${ts}px ${FONT.serif}`; o.fillText(title, M - 2, 128);
+    o.font = `500 18px ${FONT.sans}`; o.fillText(d.login ? `${d.name} · @${d.login}` : d.name, M, 160);
+    const LB = P + 10, VB = 80; // label and value baselines inside a tile
+    { const [x, y, w, h] = box(tiles.hero), n = String(d.contributions), ns = fitSize(o, n, (s) => `600 ${s}px ${FONT.sans}`, [112, 100, 88, 76, 64], w - 2 * P);
+      label(d.unit || "Contributions", x + P, y + LB); val(n, x + P - 4, y + h - P - 40, ns); label(`${d.prev} the year before`, x + P, y + h - P); }
+    { const [x, y] = box(tiles.peak); label("Peak hour", x + P, y + LB); val(hourLabel(d.peakHour), x + P - 2, y + VB, 44); }
+    { const [x, y] = box(tiles.streak); label("Longest streak", x + P, y + LB); val(`${d.streak} ${d.streak === 1 ? "day" : "days"}`, x + P - 2, y + VB, 44); }
+    { const [x, y, w] = box(tiles.surf), list = d.surfaces.slice(0, 5); label("Surfaces", x + P, y + LB); val(String(list.length), x + P - 2, y + VB, 44);
+      list.forEach((s, i) => { const [lx, b] = surfX(i); const f = `500 14px ${FONT.sans}`, t = clip1(s, f, x + w - P - lx - 24); o.font = f; o.fillText(t, lx + 24, b); }); }
+    { const [x, y, w] = box(tiles.flag); label(clip1(`Flagship · ${d.flagship.name}`.toUpperCase(), `500 13px ${FONT.mono}`, w - 2 * P, "0.9px"), x + P, y + LB); val(`${Math.round(d.flagship.share * 100)}%`, x + P - 2, y + VB, 44); }
+    { const [x, y, w] = box(tiles.lang); label("Languages by commit", x + P, y + LB); val(`${langs[0][0]} ${Math.round((langs[0][1] / tot) * 100)}%`, x + P - 2, y + VB, 44);
+      // the rest as a key on the label line, right-aligned, each with its swatch; drop from the end until it fits
+      o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.4px"; const room = w - 2 * P - 220; let keys = langs.slice(1, 5).map((l, j) => [`${l[0]} ${Math.round((l[1] / tot) * 100)}%`, j + 1]);
+      const span = (ks) => ks.reduce((s, [t]) => s + o.measureText(t).width + 14, 0) + (ks.length - 1) * 18; while (keys.length && span(keys) > room) keys = keys.slice(0, -1);
+      let kx = x + w - P - span(keys); for (const [t, i] of keys) { o.fillStyle = inkB(langAl(i)); o.beginPath(); o.roundRect(kx, y + LB - 9, 8, 8, 2); o.fill(); o.fillStyle = INK; o.fillText(t, kx + 14, y + LB); kx += o.measureText(t).width + 14 + 18; }
+      o.letterSpacing = "0px"; }
     o.font = `400 18px ${FONT.sans}`;
     const why = d.why || [`Why this card: ${Math.round(d.weekendShare * 100)}% of your contributions landed on a weekend,`, `${d.weekendIndex}× an even week, and you shipped to ${d.surfaces.length} kinds of screens.`];
-    o.fillText(why[0], M, 864); o.fillText(why[1], M, 892);
-    o.globalAlpha = 0.8; label(d.footer || `${d.window} · GitHub`, M, 960); o.textAlign = "right"; o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText(d.serialText || serial(d), W - M, 960);
-    o.restore();
-    grain(o, seed + 3);
-    return out;
+    o.fillText(why[0], M, 868); o.fillText(why[1], M, 894);
+    o.globalAlpha = 0.8; o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText((d.footer || `${d.window} · GitHub`).toUpperCase(), M, 960); o.textAlign = "right"; o.fillText(d.serialText || serial(d), W - M, 960); o.textAlign = "left"; o.letterSpacing = "0px"; o.globalAlpha = 1;
+    };
+    // ---- the edge: a lit bevel on the top left, a darker turn on the bottom right
+    const edge = (o) => {
+      let g = o.createLinearGradient(0, 0, W * 0.7, H); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.45, "rgba(255,255,255,0.35)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      o.strokeStyle = g; o.lineWidth = 3; o.beginPath(); o.roundRect(2.5, 2.5, W - 5, H - 5, 29.5); o.stroke();
+      g = o.createLinearGradient(0, 0, W, H); g.addColorStop(0, "rgba(26,26,31,0)"); g.addColorStop(0.55, "rgba(26,26,31,0.07)"); g.addColorStop(1, "rgba(26,26,31,0.2)");
+      o.strokeStyle = g; o.lineWidth = 2; o.beginPath(); o.roundRect(1, 1, W - 2, H - 2, 31); o.stroke();
+    };
+    type(o); edge(o); o.restore();
+    l.save(); l.clip(card); type(l); edge(l); l.restore();
+    out.lit = lit; return out;
+  }
+  // a fine mono grain only where the mask is painted
+  function grainIn(ctx, maskCtx, seed, amount) {
+    const img = ctx.getImageData(0, 0, W, H), p = img.data, m = maskCtx.getImageData(0, 0, W, H).data, r = rng(seed);
+    for (let i = 0; i < p.length; i += 4) { const a = m[i + 3] / 255; if (!a) continue;
+      const n = Math.sqrt(-2 * Math.log(Math.max(r(), 1e-6))) * Math.cos(6.2831853 * r()) * amount * a * 255; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
+    ctx.putImageData(img, 0, 0);
   }
 
   global.BuilderCards = { W, H, RHYTHMS, NOUNS, front, frontDark, back, hourLabel, grain, rng, valueNoise };
