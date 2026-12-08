@@ -194,18 +194,21 @@ function Bar(p: { v: number; max: number; color: string; d?: number; track: stri
 }
 
 // ---------- 0 · Compile
-// The hold fills the stage with a dither orb (drawn by the fx layer, createFx). It grows and densifies with the hold; on completion it bursts into glyphs and a wave that carries into the first story frame.
+// Press and hold to start: the orb (drawn by the fx layer, createFx) fills only while it's held, and letting go before
+// it's full drains it back, so the start builds anticipation. Full, it bursts into glyphs and a wave that carries into
+// the first story frame. Enter or Space (and a screen reader's activate) still run it on their own: holding a key for
+// two seconds would be a timing barrier.
 const START = { current: null as null | (() => void) }; // the first frame registers how to start the build
 function FrameCompile(c: FrameCtx) {
-  const [prog, setProg] = useState(0); const holding = useRef(false); const auto = useRef(false);
+  const [prog, setProg] = useState(0); const holding = useRef(false); const auto = useRef(false); const [hint, setHint] = useState(false); const hintT = useRef(0);
   useEffect(() => { START.current = () => { auto.current = true; }; return () => { START.current = null; }; }, []); const progRef = useRef(0); const done = useRef(false);
   useEffect(() => {
     let raf = 0; let last = performance.now();
     const step = (now: number) => { const dt = Math.min(0.1, (now - last) / 1000); last = now;
-      if (!done.current) { progRef.current = Math.max(0, Math.min(1, progRef.current + (holding.current || auto.current ? dt / 1.8 : -dt / 0.6))); setProg(progRef.current); c.fx.hold(progRef.current);
-        if (progRef.current >= 1) { done.current = true; c.fx.burst(); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
+      if (!done.current) { progRef.current = Math.max(0, Math.min(1, progRef.current + (holding.current || auto.current ? dt / 1.8 : -dt / 0.9))); setProg(progRef.current); c.fx.hold(progRef.current);
+        if (progRef.current >= 1) { done.current = true; c.fx.burst(); if (navigator.vibrate) navigator.vibrate(16); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
       raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); if (!done.current) c.fx.hold(-1); };
+    raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); window.clearTimeout(hintT.current); if (!done.current) c.fx.hold(-1); };
   }, []);
   const ri = Math.min(D.repoNames.length - 1, Math.floor(prog * D.repoNames.length));
   const cells = 20, filled = Math.round(prog * cells); const burst = done.current;
@@ -215,13 +218,15 @@ function FrameCompile(c: FrameCtx) {
   useEffect(() => { const el = mid.current; if (!el) return;
     const ro = new ResizeObserver(() => { pk.current = { w: Math.max(pk.current.w, el.offsetWidth / 2), h: Math.max(pk.current.h, el.offsetHeight / 2) }; c.fx.pocket(pk.current.w, pk.current.h); });
     ro.observe(el); return () => ro.disconnect(); }, []);
-  const down = (e: { stopPropagation: () => void; preventDefault: () => void }) => { e.stopPropagation(); e.preventDefault(); holding.current = true; auto.current = true; };
-  const up = (e: { stopPropagation: () => void }) => { e.stopPropagation(); holding.current = false; };
+  const down = (e: { stopPropagation: () => void; preventDefault: () => void }) => { e.stopPropagation(); e.preventDefault(); holding.current = true; window.clearTimeout(hintT.current); setHint(false); };
+  // let go early and it drains back; the words then say to keep holding for a moment
+  const up = (e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!holding.current) return; holding.current = false;
+    if (!done.current && !auto.current && progRef.current < 1) { setHint(true); window.clearTimeout(hintT.current); hintT.current = window.setTimeout(() => setHint(false), 2600); } };
   return <Shell single>
-    <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year, as a build.</div></Fade>
+    <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year as a builder.</div></Fade>
     <Fade d={300} style={{ position: "absolute", left: 0, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <button data-interactive="1" aria-label="Start your Builder Wrapped" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
-        style={{ all: "unset", position: "relative", width: 320, height: 320, borderRadius: 160, cursor: "pointer", transform: holding.current && !burst ? "scale(0.96)" : "scale(1)", opacity: burst ? 0 : 1, transition: `transform 200ms ${EASE}, opacity 300ms linear`, touchAction: "none", outlineOffset: 4 }}>
+      <button data-interactive="1" data-start="1" aria-label="Press and hold to start your Builder Wrapped" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
+        style={{ all: "unset", position: "relative", width: 320, height: 320, borderRadius: 160, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: holding.current && !burst ? "scale(0.96)" : "scale(1)", opacity: burst ? 0 : 1, transition: `transform 200ms ${EASE}, opacity 300ms linear`, touchAction: "none", outlineOffset: 4 }}>
         <svg width={320} height={320} viewBox="0 0 320 320" style={{ position: "absolute", inset: 0 }}>
           <circle cx={160} cy={160} r={RING} fill="none" stroke="rgba(244,237,228,0.14)" strokeWidth={1.5} strokeDasharray="1 7" strokeLinecap="round" />
           <circle cx={160} cy={160} r={RING} fill="none" stroke={INK.ember} strokeWidth={3} strokeLinecap="round" strokeDasharray={`${RL * prog} ${RL}`} transform="rotate(-90 160 160)" />
@@ -229,7 +234,7 @@ function FrameCompile(c: FrameCtx) {
         <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", alignItems: "center", justifyContent: "center", color: INK.paper }}>
           <span ref={mid} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
             {prog > 0.01 ? <span style={{ ...TS.stat, fontSize: 32, lineHeight: "40px", letterSpacing: "-0.02em" }}>{Math.round(prog * 100)}%</span>
-              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>Tap</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>to start</span></>}
+              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "Keep" : "Hold"}</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "holding" : "to start"}</span></>}
           </span>
         </span>
       </button>
@@ -806,7 +811,7 @@ function paintPoster(img: HTMLImageElement): HTMLCanvasElement {
   put(P, "BUILDER WRAPPED", X + 50, 108, PMONO(26), 26, pap(0.92), { ls: 0.08 });
   const win = String(D.window).toUpperCase(); put(P, win, R, 108, PMONO(fitMono(g, win, 26, 470)), 26, pap(0.92), { ls: 0.08, right: true });
   let y = 250;
-  const [hf, hl] = fitText(g, `${D.name}’s year, as a build.`, 300, 72, CW, 2, 48);
+  const [hf, hl] = fitText(g, `${D.name}’s year as a builder.`, 300, 72, CW, 2, 48);
   hl.forEach((l: string) => { put(P, l, X, y, PSANS(300, hf), hf, INK.paper); y += Math.round(hf * 1.12); });
   const hero = NUM(D.contributions); const big = fitOne(g, hero, 300, 300, CW);
   y += Math.round(big * 0.74); put(P, hero, X - big * 0.03, y, PSANS(300, big), big, INK.paper, { pad: 20 });
@@ -985,7 +990,7 @@ const SCENE_NAME: Record<number, string> = { 0: "Compile", 1: "Glow-up", 2: "Shi
 const SCENE_TRANS: Record<number, TransKind> = { 0: "dither", 1: "dither", 2: "wipe", 3: "dissolve", 4: "dither", 5: "wipe", 7: "dissolve", 8: "dither", 9: "wipe" };
 type FrameOpt = FrameDef & { when?: boolean };
 const ALL_FRAMES: FrameOpt[] = [
-  { scene: 0, name: "Tap to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
+  { scene: 0, name: "Hold to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
   { scene: 0, name: "Build complete", dur: 4500, render: (c: FrameCtx) => <FrameReady {...c} /> },
   { scene: 1, name: `${NUM(D.contributions)} ${D.contributions === 1 ? String(D.unit).replace(/s$/, "") : D.unit}`, dur: 6500, render: (c: FrameCtx) => <FrameGlow {...c} /> },
   { scene: 1, name: `${D.surge.range} surge`, dur: 6500, render: (c: FrameCtx) => <FrameSurge {...c} /> },
