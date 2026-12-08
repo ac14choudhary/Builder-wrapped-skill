@@ -268,8 +268,8 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
     const burstK = bt >= 0 ? bt : -1;
     const orbA = burstK < 0 ? Math.max(idleK, Math.min(1, shown * 6)) : 1 - bgSS(0.0, 0.45, burstK);
     const grow = burstK < 0 || reduced ? 1 : 1 + burstK * 1.1;
-    const P = shown; const e = P * P * (3 - 2 * P); const rIdle = 114, rMax = 160;
-    const R = (rIdle + (rMax - rIdle) * e) * grow; const dens = (0.2 + 0.8 * e);
+    const P = shown; const e = P * P * (3 - 2 * P); const rIdle = 114, rFull = 150; // the fill grows out to the progress ring (radius 156 in the start frame) and fills it, touching it at most, until the burst carries it out
+    const R = (rIdle + (rFull - rIdle) * e) * grow; const dens = (0.2 + 0.8 * e);
     const T = reduced ? 0 : t; const s = 6;
     pkW += (pkWT - pkW) * Math.min(1, dt * 6); pkH += (pkHT - pkH) * Math.min(1, dt * 6);
     // The clearing the label (then the percentage) sits in: an ellipse through the corners of its box plus a 6 px margin,
@@ -278,21 +278,23 @@ function createFx(canvas: HTMLCanvasElement, mono: string, reduced: boolean): Fx
     const cA = (pkW + 6) * Math.SQRT2, cB = Math.max((pkH + 6) * Math.SQRT2, cA * 0.66);
     if (orbA > 0.01) {
       // soft ember bloom behind the dither
-      ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(FX_CX, FX_CY, 0, FX_CX, FX_CY, R * 1.5); g.addColorStop(0, `rgba(255,107,61,${0.28 * dens * orbA})`); g.addColorStop(0.55, `rgba(255,150,80,${0.1 * dens * orbA})`); g.addColorStop(1, "rgba(255,107,61,0)");
-      ctx.fillStyle = g; ctx.fillRect(FX_CX - R * 1.6, FX_CY - R * 1.6, R * 3.2, R * 3.2); ctx.globalCompositeOperation = "source-over";
-      const ext = R * 1.4 + 20; const x0 = Math.floor((FX_CX - ext) / s), x1 = Math.ceil((FX_CX + ext) / s), y0 = Math.floor((FX_CY - ext) / s), y1 = Math.ceil((FX_CY + ext) / s);
+      ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(FX_CX, FX_CY, 0, FX_CX, FX_CY, R); // the bloom ends at the rim g.addColorStop(0, `rgba(255,107,61,${0.28 * dens * orbA})`); g.addColorStop(0.55, `rgba(255,150,80,${0.1 * dens * orbA})`); g.addColorStop(1, "rgba(255,107,61,0)");
+      ctx.fillStyle = g; ctx.fillRect(FX_CX - R, FX_CY - R, R * 2, R * 2); ctx.globalCompositeOperation = "source-over";
+      const ext = R + 8; const x0 = Math.floor((FX_CX - ext) / s), x1 = Math.ceil((FX_CX + ext) / s), y0 = Math.floor((FX_CY - ext) / s), y1 = Math.ceil((FX_CY + ext) / s);
       ctx.font = `500 ${s + 3}px ${mono}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
         const x = i * s + s / 2, y = j * s + s / 2; const dx = x - FX_CX, dy = y - FX_CY; const d = Math.hypot(dx, dy); if (d < 1) continue; const ang = Math.atan2(dy, dx);
         const rb = d / Math.hypot(dx / cA, dy / cB); // the clearing's radius along this ray
         const rin = rb * grow * (1 + 0.05 * (1 + Math.sin(ang * 2 - T * 1.1))); if (d <= rin) continue;
-        const rr = (R + 0.6 * (rb - cB) * grow) * (1 + 0.1 * Math.sin(ang * 3 + T * 1.3) + 0.06 * Math.sin(ang * 5 - T * 2.1) + 0.05 * Math.sin(d * 0.06 - T * 2.4)); // the rim leans out a little where the clearing is wider, so the ring is about as thick at the sides as above and below
+        const br = 0.3 * (1 + Math.sin(ang * 3 + T * 1.3)) + 0.2 * (1 + Math.sin(ang * 5 - T * 2.1)); // 0..1
+        const rr = R * (1 - (1 - e) * 0.12 * br); // the rim breathes inward only, and less as the circle fills, so nothing crosses it
         if (d >= rr) continue;
         const f = Math.pow(1 - (d - rin) / Math.max(1, rr - rin), 0.75);
+        const ff = f + (1 - f) * e * 0.9; // filling: the falloff toward the rim flattens until the whole circle is full
         const edge = bgSS(0, 34, d - rin); // a dithered fade off the clearing's edge
-        const v = (f * (0.3 + 1.15 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * f) * edge; // light while waiting, dense by the end of the hold
+        const v = (ff * (0.3 + 1.15 * dens) + 0.06 * Math.sin(i * 0.5 + T * 1.6) * ff) * edge * (0.6 + 0.4 * bgSS(0, 8, rr - d)); // light while waiting, full by the end; the last 8 px inside the rim stay a dithered edge
         const thr = BG_BAYER[(j & 3) * 4 + (i & 3)]; if (v <= thr) continue;
-        const cc = f < 0.28 ? COL[(fxHash(i, j) < 0.5) ? 1 : 3] : COL[0]; const a = Math.min(1, 0.25 + f * 1.1) * (0.55 + 0.45 * edge) * orbA;
+        const cc = f < 0.28 ? COL[(fxHash(i, j) < 0.5) ? 1 : 3] : COL[0]; const a = Math.min(1, 0.25 + ff * 1.1) * (0.55 + 0.45 * edge) * orbA;
         if (f < 0.3) { ctx.globalAlpha = a * 0.9; ctx.fillStyle = lift(cc, 0.35); ctx.fillText(fxHash(i + 3, j + 7) < 0.5 ? "0" : "1", x, y); }
         else { ctx.globalAlpha = a; ctx.fillStyle = lift(cc, 0.12 + 0.3 * f); ctx.fillRect(i * s, j * s, s - 1, s - 1); }
       }

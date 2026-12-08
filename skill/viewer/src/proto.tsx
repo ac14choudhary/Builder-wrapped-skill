@@ -138,6 +138,14 @@ function tint(scene: number, light: boolean, a: number): string {
 // Product marks, so a tool reads at a glance: one-colour paths from Simple Icons 15.22.0 (CC0). The marks belong to their
 // owners and only name the tools you used; they aren't covered by this repo's licence (see art/README.md).
 const LOGO: Record<string, string> = {
+  // share destinations and more harnesses (Simple Icons 15.22.0, CC0; LinkedIn isn't in it, so it gets a monogram)
+  x: "M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z",
+  threads: "M12.186 24h-.007c-3.581-.024-6.334-1.205-8.184-3.509C2.35 18.44 1.5 15.586 1.472 12.01v-.017c.03-3.579.879-6.43 2.525-8.482C5.845 1.205 8.6.024 12.18 0h.014c2.746.02 5.043.725 6.826 2.098 1.677 1.29 2.858 3.13 3.509 5.467l-2.04.569c-1.104-3.96-3.898-5.984-8.304-6.015-2.91.022-5.11.936-6.54 2.717C4.307 6.504 3.616 8.914 3.589 12c.027 3.086.718 5.496 2.057 7.164 1.43 1.783 3.631 2.698 6.54 2.717 2.623-.02 4.358-.631 5.8-2.045 1.647-1.613 1.618-3.593 1.09-4.798-.31-.71-.873-1.3-1.634-1.75-.192 1.352-.622 2.446-1.284 3.272-.886 1.102-2.14 1.704-3.73 1.79-1.202.065-2.361-.218-3.259-.801-1.063-.689-1.685-1.74-1.752-2.964-.065-1.19.408-2.285 1.33-3.082.88-.76 2.119-1.207 3.583-1.291a13.853 13.853 0 0 1 3.02.142c-.126-.742-.375-1.332-.75-1.757-.513-.586-1.308-.883-2.359-.89h-.029c-.844 0-1.992.232-2.721 1.32L7.734 7.847c.98-1.454 2.568-2.256 4.478-2.256h.044c3.194.02 5.097 1.975 5.287 5.388.108.046.216.094.321.142 1.49.7 2.58 1.761 3.154 3.07.797 1.82.871 4.79-1.548 7.158-1.85 1.81-4.094 2.628-7.277 2.65Zm1.003-11.69c-.242 0-.487.007-.739.021-1.836.103-2.98.946-2.916 2.143.067 1.256 1.452 1.839 2.784 1.767 1.224-.065 2.818-.543 3.086-3.71a10.5 10.5 0 0 0-2.215-.221z",
+  bluesky: "M5.202 2.857C7.954 4.922 10.913 9.11 12 11.358c1.087-2.247 4.046-6.436 6.798-8.501C20.783 1.366 24 .213 24 3.883c0 .732-.42 6.156-.667 7.037-.856 3.061-3.978 3.842-6.755 3.37 4.854.826 6.089 3.562 3.422 6.299-5.065 5.196-7.28-1.304-7.847-2.97-.104-.305-.152-.448-.153-.327 0-.121-.05.022-.153.327-.568 1.666-2.782 8.166-7.847 2.97-2.667-2.737-1.432-5.473 3.422-6.3-2.777.473-5.899-.308-6.755-3.369C.42 10.04 0 4.615 0 3.883c0-3.67 3.217-2.517 5.202-1.026",
+  windsurf: "M23.55 5.067c-1.2038-.002-2.1806.973-2.1806 2.1765v4.8676c0 .972-.8035 1.7594-1.7597 1.7594-.568 0-1.1352-.286-1.4718-.7659l-4.9713-7.1003c-.4125-.5896-1.0837-.941-1.8103-.941-1.1334 0-2.1533.9635-2.1533 2.153v4.8957c0 .972-.7969 1.7594-1.7596 1.7594-.57 0-1.1363-.286-1.4728-.7658L.4076 5.1598C.2822 4.9798 0 5.0688 0 5.2882v4.2452c0 .2147.0656.4228.1884.599l5.4748 7.8183c.3234.462.8006.8052 1.3509.9298 1.3771.313 2.6446-.747 2.6446-2.0977v-4.893c0-.972.7875-1.7593 1.7596-1.7593h.003a1.798 1.798 0 0 1 1.4718.7658l4.9723 7.0994c.4135.5905 1.05.941 1.8093.941 1.1587 0 2.1515-.9645 2.1515-2.153v-4.8948c0-.972.7875-1.7594 1.7596-1.7594h.194a.22.22 0 0 0 .2204-.2202v-4.622a.22.22 0 0 0-.2203-.2203Z",
+  zedindustries: "M2.25 1.5a.75.75 0 0 0-.75.75v16.5H0V2.25A2.25 2.25 0 0 1 2.25 0h20.095c1.002 0 1.504 1.212.795 1.92L10.764 14.298h3.486V12.75h1.5v1.922a1.125 1.125 0 0 1-1.125 1.125H9.264l-2.578 2.578h11.689V9h1.5v9.375a1.5 1.5 0 0 1-1.5 1.5H5.185L2.562 22.5H21.75a.75.75 0 0 0 .75-.75V5.25H24v16.5A2.25 2.25 0 0 1 21.75 24H1.655C.653 24 .151 22.788.86 22.08L13.19 9.75H9.75v1.5h-1.5V9.375A1.125 1.125 0 0 1 9.375 8.25h5.314l2.625-2.625H5.625V15h-1.5V5.625a1.5 1.5 0 0 1 1.5-1.5h13.19L21.438 1.5z",
+  jetbrains: "M2.345 23.997A2.347 2.347 0 0 1 0 21.652V10.988C0 9.665.535 8.37 1.473 7.433l5.965-5.961A5.01 5.01 0 0 1 10.989 0h10.666A2.347 2.347 0 0 1 24 2.345v10.664a5.056 5.056 0 0 1-1.473 3.554l-5.965 5.965A5.017 5.017 0 0 1 13.007 24v-.003H2.345Zm8.969-6.854H5.486v1.371h5.828v-1.371ZM3.963 6.514h13.523v13.519l4.257-4.257a3.936 3.936 0 0 0 1.146-2.767V2.345c0-.678-.552-1.234-1.234-1.234H10.989a3.897 3.897 0 0 0-2.767 1.145L3.963 6.514Zm-.192.192L2.256 8.22a3.944 3.944 0 0 0-1.145 2.768v10.664c0 .678.552 1.234 1.234 1.234h10.666a3.9 3.9 0 0 0 2.767-1.146l1.512-1.511H3.771V6.706Z",
+  warp: "M12.035 2.723h9.253A2.712 2.712 0 0 1 24 5.435v10.529a2.712 2.712 0 0 1-2.712 2.713H8.047Zm-1.681 2.6L6.766 19.677h5.598l-.399 1.6H2.712A2.712 2.712 0 0 1 0 18.565V8.036a2.712 2.712 0 0 1 2.712-2.712Z",
   claude: "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z",
   openai: "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z",
   cursor: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23",
@@ -145,20 +153,30 @@ const LOGO: Record<string, string> = {
   googlegemini: "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81",
   github: "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
 };
-const TOOL_LOGO: Record<string, string> = { "Claude Code": "claude", Codex: "openai", Cursor: "cursor", "GitHub Copilot": "githubcopilot", "Gemini CLI": "googlegemini" };
-function Logo(p: { k?: string; size?: number }) {
-  const d = p.k ? LOGO[p.k] : ""; if (!d) return null; const s = p.size || 20;
+const TOOL_LOGO: Record<string, string> = { "Claude Code": "claude", Codex: "openai", Cursor: "cursor", "GitHub Copilot": "githubcopilot", "Gemini CLI": "googlegemini" , Windsurf: "windsurf", Zed: "zedindustries", "JetBrains AI": "jetbrains", Junie: "jetbrains", Warp: "warp", Claude: "claude", Copilot: "githubcopilot", Gemini: "googlegemini" }; // agents named in commits use the short names
+function Logo(p: { k?: string; size?: number; name?: string }) {
+  const d = p.k ? LOGO[p.k] : ""; const s = p.size || 20;
+  if (!d) return p.name ? <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none", display: "block" }}><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" strokeWidth="1.5" /><text x="12" y="16.3" textAnchor="middle" fontSize="12" fontFamily={F_SANS} fill="currentColor">{p.name.trim().charAt(0).toUpperCase()}</text></svg> : null; // a harness without a mark: its initial in a ring
   return <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none", display: "block" }}><path d={d} fill="currentColor" /></svg>;
 }
 
 // Frame shell: one idea per frame, 32 px margins, content under the 64 px chrome.
 // solo: a hero frame (kicker, one big thing, a footnote) keeps the phone's single column in square and full screen, on the left
 // column's edge, so it reads top to bottom instead of zig-zagging across two columns
-function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean }) {
+// center: the card frames in square and full screen put the card in the middle, larger, its words centred above and below
+// side / sideLast: in square and full screen a solo frame's picture takes the right column (a graphic of its own, or its last block)
+function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean; center?: boolean; side?: ReactNode; sideLast?: boolean }) {
   const col: CSSProperties = { position: "absolute", top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" };
   if (!FMT.two) return <div style={{ ...col, left: M, right: M }}>{p.children}</div>;
   if (p.single) return <div style={{ ...col, left: Math.round((FMT.w - 326) / 2), width: 326 }}>{p.children}</div>;
+  if (p.side || p.sideLast) {
+    const kids = (Array.isArray(p.children) ? p.children : [p.children]).filter((k: unknown) => k !== null && k !== undefined && k !== false) as ReactNode[];
+    const main = p.sideLast ? [...kids.slice(0, -1), <div key="sp" />] : kids, aside = p.sideLast ? kids[kids.length - 1] : p.side;
+    return <><div style={{ ...col, left: FMT.colX, width: 326 }}>{main}</div>
+      <div style={{ position: "absolute", left: FMT.colX + 326 + FMT.gap, width: 326, top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center" }}>{aside}</div></>;
+  }
   if (p.solo) return <div style={{ ...col, left: FMT.colX, width: 326 }}>{p.children}</div>;
+  if (p.center) return <div style={{ ...col, left: Math.round((FMT.w - 560) / 2), width: 560, alignItems: "center", textAlign: "center" }}>{p.children}</div>;
   const kids = (Array.isArray(p.children) ? p.children : [p.children]).filter((k: unknown) => k !== null && k !== undefined && k !== false) as ReactNode[];
   const n = kids.length, head = kids[0], foot = n >= 3 ? kids[n - 1] : null, mid = kids.slice(1, n >= 3 ? n - 1 : n);
   return <div style={{ position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", gridTemplateRows: "auto 1fr auto", columnGap: FMT.gap, overflowWrap: "anywhere" }}>
@@ -233,7 +251,7 @@ function FrameReady(c: FrameCtx) {
 }
 // ---------- 1 · Glow-up
 function FrameGlow(c: FrameCtx) {
-  return <Shell solo>
+  return <Shell solo side={FMT.two && D.before ? <YearBars /> : undefined}>
     <Fade d={100} ko><Label>{D.glow.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.contributions), color: INK.paper }}><Count to={D.contributions} from={D.prev} d={300} dur={1800} /></div>
       <Fade d={1900}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>Last year: <span style={{ color: INK.accentLg }}>{NUM(D.prev)}</span>.</div></Fade></div>
@@ -292,13 +310,19 @@ function FrameSurfaces(c: FrameCtx) {
   </Shell>;
 }
 function FrameFlagship(c: FrameCtx) {
-  return <Shell solo>
+  return <Shell solo sideLast>
     <Fade d={100} ko><Label>Flagship</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.display, ...fitSize(D.flagship.name, TS.display), color: INK.paper }}><Scramble text={D.flagship.name} d={200} /></div>
       <Fade d={700}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.flagship.commits} d={700} /> of {NUM(D.commits)} commits</div></Fade></div>
-    <Fade d={1100} ko><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16 }}><Label>Share of your year</Label><Label color={INK.accentSm}>{`${D.flagship.share}%`}</Label></div>
-      <Bar v={D.flagship.commits} max={D.commits} color={INK.ember} d={1200} track="rgba(244,237,228,0.16)" /></Fade>
+    <Fade d={1100} ko><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16, width: FMT.two ? 326 : undefined }}><Label>Share of your year</Label><Label color={INK.accentSm}>{`${D.flagship.share}%`}</Label></div>
+      {FMT.two ? <ShareWaffle /> : <Bar v={D.flagship.commits} max={D.commits} color={INK.ember} d={1200} track="rgba(244,237,228,0.16)" />}</Fade>
   </Shell>;
+}
+function ShareWaffle() { // a hundred squares, one for each percent of the year's commits, the flagship's share filling in ember
+  const k = Math.round(D.flagship.share); const on = useLater(1300);
+  return <div role="img" aria-label={`${D.flagship.share}% of your commits went to ${D.flagship.name}`} style={{ width: 326, display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gap: 6 }}>
+    {Array.from({ length: 100 }, (_: unknown, i: number) => <span key={i} style={{ aspectRatio: "1", borderRadius: 6, background: on && i < k ? INK.ember : "rgba(244,237,228,0.14)", transition: `background 260ms ${EASE} ${i < k ? i * 14 : 0}ms` }} />)}
+  </div>;
 }
 function FrameTop5(c: FrameCtx) {
   return <Shell>
@@ -372,13 +396,55 @@ function FrameTour(c: FrameCtx) {
     </div>
   </Shell>;
 }
-function FrameBigStat(p: { label: string; value: number; suffix?: string; line: string; sub: string; extra?: ReactNode }) {
-  return <Shell solo>
+function FrameBigStat(p: { label: string; value: number; suffix?: string; line: string; sub: string; extra?: ReactNode; graph?: ReactNode }) {
+  const wide = FMT.two && !!p.graph;
+  return <Shell solo side={wide ? p.graph : undefined}>
     <Fade d={100} ko><Label>{p.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(p.value), color: INK.paper }}><Count to={p.value} d={200} dur={1200} />{p.suffix ? <span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>{p.suffix}</span> : null}</div>
       <Fade d={1100}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{p.line}</div></Fade></div>
-    <Fade d={1500} ko>{p.extra}<div style={{ ...TS.note, ...WB, color: col(false, 0.88), marginTop: p.extra ? 24 : 0 }}>{p.sub}</div></Fade>
+    <Fade d={1500} ko>{wide ? null : p.extra}<div style={{ ...TS.note, ...WB, color: col(false, 0.88), marginTop: p.extra && !wide ? 24 : 0 }}>{p.sub}</div></Fade>
   </Shell>;
+}
+// ---- pictures for the right column in square and full screen, each from the story's own data
+const TOD = (t: string) => { const m = /(\d+):(\d+)\s*([AP])/i.exec(t || ""); return m ? (Number(m[1]) % 12) + (m[3].toUpperCase() === "P" ? 12 : 0) + Number(m[2]) / 60 : 0; };
+function StreakCal() { // the streak as weeks on a calendar, Monday first, each day lighting in turn and the last in ember
+  const n = Math.min(D.streak.n, 140); const st = new Date(`${D.streak.fromIso}T12:00:00`); const off = isNaN(st.getTime()) ? 0 : (st.getDay() + 6) % 7;
+  const cols = Math.ceil((off + n) / 7), gap = cols > 10 ? 4 : 8, cell = Math.min(30, Math.floor((326 - 28 - (cols - 1) * gap) / cols));
+  return <div data-ko="1" role="img" aria-label={`${D.streak.n} days in a row, ${D.streak.from} to ${D.streak.to}`} style={{ display: "flex", gap: 12 }}>
+    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, rowGap: gap }}>{["M", "T", "W", "T", "F", "S", "S"].map((d: string, i: number) => <span key={i} style={{ ...TS.label, fontSize: 12, lineHeight: `${cell}px`, width: 16, color: col(false, 0.86) }}>{d}</span>)}</div>
+    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, gridAutoFlow: "column", gridAutoColumns: `${cell}px`, gap }}>{Array.from({ length: cols * 7 }, (_: unknown, k: number) => <CalCell key={k} i={k - off} n={n} size={cell} />)}</div>
+  </div>;
+}
+function CalCell(p: { i: number; n: number; size: number }) { const day = p.i >= 0 && p.i < p.n; const on = useLater(day ? 900 + p.i * 32 : 0) && day;
+  return <span style={{ width: p.size, height: p.size, borderRadius: p.size / 2, background: on ? (p.i === p.n - 1 ? INK.ember : "rgba(244,237,228,0.86)") : "transparent", boxShadow: on ? "none" : `inset 0 0 0 1px rgba(244,237,228,${day ? 0.24 : 0.08})`, transition: `background 260ms ${EASE}, box-shadow 260ms` }} />; }
+// a 24-hour dial (midnight at the top): commits by hour as bars round it, or the span of one day as an arc
+function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boolean; span?: number[]; ends?: string[] }) {
+  const S = 326, C = S / 2, r0 = 80, L = 64; const on = useLater(500);
+  const pt = (h: number, r: number) => { const a = (h / 24) * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
+  const max = p.bars ? Math.max(1, ...p.bars) : 1; const T = { fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.06em" };
+  let arc: ReactNode = null;
+  if (p.span) { const [f, l] = p.span, R = r0 + 36, [x1, y1] = pt(f, R), [x2, y2] = pt(l, R), big = ((l - f + 24) % 24) > 12 ? 1 : 0;
+    arc = <g><path d={`M${x1.toFixed(1)} ${y1.toFixed(1)}A${R} ${R} 0 ${big} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`} fill="none" stroke={INK.ember} strokeWidth={10} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 1000ms ${EASE}` }} />
+      {[f, l].map((h: number, i: number) => { const [x, y] = pt(h, R + 22); return <text key={i} x={x} y={y + 4} textAnchor={x >= C ? "start" : "end"} style={{ ...T, fontSize: 11, fill: INK.paper, opacity: on ? 1 : 0, transition: `opacity 400ms ${i ? 700 : 0}ms` }}>{(p.ends || [])[i]}</text>; })}</g>; }
+  return <svg data-ko="1" role="img" aria-label={p.label} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible" }}>
+    {Array.from({ length: 24 }, (_: unknown, h: number) => { const [x1, y1] = pt(h, r0 - (h % 6 ? 7 : 12)), [x2, y2] = pt(h, r0 - 2); return <line key={`t${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(244,237,228,0.44)" strokeWidth={h % 6 ? 1 : 1.5} />; })}
+    {[0, 6, 12, 18].map((h: number) => { const [x, y] = pt(h, r0 - 26); return <text key={`l${h}`} x={x} y={y + 4} textAnchor="middle" style={{ ...T, fill: "rgba(244,237,228,0.86)" }}>{["12 AM", "6 AM", "12 PM", "6 PM"][h / 6]}</text>; })}
+    {p.bars ? p.bars.map((v: number, h: number) => { const len = Math.max(2, (v / max) * L), [x1, y1] = pt(h + 0.5, r0 + 8), [x2, y2] = pt(h + 0.5, r0 + 8 + len);
+      return <line key={`b${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.hot && p.hot(h) ? INK.ember : "rgba(244,237,228,0.72)"} strokeWidth={9} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 700ms ${EASE} ${h * 30}ms` }} />; }) : null}
+    {arc}
+  </svg>;
+}
+// this year's contributions against every year before it, combined
+function YearBars() {
+  const m = /(\d{4})\D+(\d{4})/.exec(D.glow.sub || ""); const was = m ? `${m[1]}–${m[2]}` : "Before"; const on = useLater(1200);
+  const rows: [string, number, boolean][] = [[was, D.before, false], [String(D.year), D.contributions, true]]; const max = Math.max(1, ...rows.map((r: [string, number, boolean]) => r[1])); const H = 280;
+  return <div data-ko="1" role="img" aria-label={`${NUM(D.contributions)} contributions in ${D.year}, against ${NUM(D.before)} in ${was} combined`} style={{ display: "flex", alignItems: "flex-end", gap: 40 }}>
+    {rows.map(([l, v, now]: [string, number, boolean]) => <div key={l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: 96 }}>
+      <span style={{ ...TS.label, color: now ? INK.accentSm : col(false, 0.9) }}>{NUM(v)}</span>
+      <div style={{ width: 96, height: Math.max(6, (v / max) * H), borderRadius: 12, background: now ? INK.ember : "rgba(244,237,228,0.5)", transformOrigin: "50% 100%", transform: on ? "scaleY(1)" : "scaleY(0)", transition: `transform 1000ms ${EASE}` }} />
+      <span style={{ ...TS.label, color: col(false, 0.9), whiteSpace: "nowrap" }}>{l}</span>
+    </div>)}
+  </div>;
 }
 function StreakDots() {
   return <div style={{ display: "flex", flexWrap: "wrap", gap: 6, width: 326 }}>{Array.from({ length: Math.min(D.streak.n, 120) }, (_: unknown, i: number) => <StreakDot key={i} i={i} />)}</div>;
@@ -430,14 +496,18 @@ function FrameWeek(c: FrameCtx) {
 function FrameLang(c: FrameCtx) {
   const tot = D.langTotal; const colors = [INK.ember, INK.amber, INK.cool, "rgba(244,237,228,0.82)", "rgba(244,237,228,0.36)"];
   const on = useLater(1300);
-  return <Shell solo>
+  return <Shell solo sideLast>
     <Fade d={100} ko><Label>Languages · by commit</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, color: INK.paper }}><Count to={D.langShare} d={200} dur={1200} /><span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>%</span></div>
       <Fade d={1000}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.langLine}</div></Fade></div>
-    <Fade d={1300} ko>
+    {FMT.two ? <div data-ko="1" style={{ width: 326, display: "flex", flexDirection: "column", gap: 28 }}>
+      {D.langs.map(([l, v]: [string, number], i: number) => <Fade key={l} d={800 + i * 100} y={12}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
+        <Bar v={v} max={D.langs[0][1]} color={colors[i]} d={900 + i * 100} track="rgba(244,237,228,0.12)" /></Fade>)}
+    </div> : <Fade d={1300} ko>
       <div style={{ display: "flex", gap: 4, height: 12 }}>{D.langs.map(([l, v]: [string, number], i: number) => <div key={l} style={{ height: 12, borderRadius: 6, background: colors[i], width: on ? `${(v / tot) * 100}%` : "0%", transition: `width 900ms ${EASE} ${i * 80}ms` }} />)}</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 24px", marginTop: 24 }}>{D.langs.map(([l, v]: [string, number], i: number) => <span key={l} style={{ ...TS.label, color: col(false, 0.92), display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: colors[i] }} />{l} {NUM(v)}</span>)}</div>
-    </Fade>
+    </Fade>}
   </Shell>;
 }
 const SHORT_LANG: Record<string, string> = { TypeScript: "TS", JavaScript: "JS", "Objective-C": "Obj-C" };
@@ -469,30 +539,59 @@ function FrameAgents(c: FrameCtx) {
     <Fade d={1400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.agentsSub}</div></Fade>
   </Shell>;
 }
+// Harness ring: each AI tool's share of the days it was used, drawn from twelve o'clock in one eased sweep, its mark in a
+// chip of its segment's colour just outside (a harness with no mark gets its initial). The legend carries the same chips.
+const RING_INK = [INK.ember, INK.amber, INK.cool, INK.paper, "#9A948C"]; // solid, so a dark mark on any of them clears 4.5:1
+const pcts = (v: number[]) => { const t = v.reduce((a: number, b: number) => a + b, 0) || 1, raw = v.map((x: number) => (x / t) * 100), fl = raw.map((x: number) => Math.floor(x)); let left = 100 - fl.reduce((a: number, b: number) => a + b, 0);
+  raw.map((x: number, i: number) => [x - fl[i], i]).sort((a: number[], b: number[]) => b[0] - a[0]).forEach(([, i]: number[]) => { if (left > 0) { fl[i]++; left--; } }); return fl; }; // whole percents that add up to 100
+type Tool = { name: string; days: number; events: number; unit: string };
+function Chip(p: { name: string; i: number; size: number }) {
+  return <span style={{ width: p.size, height: p.size, borderRadius: p.size / 2, flex: "none", background: RING_INK[p.i % RING_INK.length], color: INK.base, display: "flex", alignItems: "center", justifyContent: "center" }}><Logo k={TOOL_LOGO[p.name]} name={p.name} size={Math.round(p.size * 0.56)} /></span>;
+}
+function HarnessRing(p: { tools: Tool[]; size: number; pct: number[] }) {
+  const S = p.size, C = S / 2, chip = 40, sw = S > 300 ? 24 : 20, R = C - chip - 10 - sw / 2, on = useLater(500), T = 1300;
+  const tot = p.tools.reduce((a: number, t: Tool) => a + t.days, 0) || 1, gap = p.tools.length > 1 ? 3 / 360 : 0; // a little ring left open between segments
+  const inv = (s: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, s))); // when an ease-out sweep reaches s of the ring
+  const at = (a: number, r: number) => { const th = a * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(th) * r, C + Math.sin(th) * r]; };
+  let cum = 0; const segs = p.tools.map((t: Tool) => { const a0 = cum / tot; cum += t.days; return { a0, a1: cum / tot }; });
+  const Rc = R + sw / 2 + 10 + chip / 2, sep = (chip + 8) / (2 * Math.PI * Rc); const mids = segs.map((g: { a0: number; a1: number }) => (g.a0 + g.a1) / 2);
+  for (let k = 0; k < 24 && mids.length > 1; k++) for (let i = 0; i < mids.length; i++) { const j = (i + 1) % mids.length; let d = mids[j] - mids[i]; if (j === 0) d += 1; if (d < sep) { const push = (sep - d) / 2; mids[i] -= push; mids[j] += push; } } // keep chips from touching
+  const path = (a0: number, a1: number) => { const cap = sw / 2 / (2 * Math.PI * R); let s0 = a0 + gap / 2 + cap, s1 = a1 - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + a1) / 2;
+    if (s1 - s0 > 0.999) s1 = s0 + 0.999; const [x0, y0] = at(s0, R), [x1, y1] = at(s1, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${s1 - s0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+  const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" };
+  return <svg data-ko="1" role="img" aria-label={`Share of the days each AI tool was used: ${p.tools.map((t: Tool, i: number) => `${t.name} ${p.pct[i]}%`).join(", ")}`} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible", alignSelf: "center" }}>
+    <circle cx={C} cy={C} r={R} fill="none" stroke="rgba(244,237,228,0.08)" strokeWidth={sw} />
+    {segs.map((g: { a0: number; a1: number }, i: number) => { const d0 = T * inv(g.a0), d1 = T * inv(g.a1);
+      return <path key={i} d={path(g.a0, g.a1)} fill="none" stroke={RING_INK[i % RING_INK.length]} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ opacity: on ? 1 : 0, transition: `stroke-dashoffset ${Math.max(1, d1 - d0).toFixed(0)}ms linear ${d0.toFixed(0)}ms, opacity 1ms linear ${d0.toFixed(0)}ms` }} />; })}
+    {segs.map((g: { a0: number; a1: number }, i: number) => { const [x, y] = at(mids[i], Rc), t = p.tools[i];
+      return <g key={`c${i}`} style={{ opacity: on ? 1 : 0, transform: on ? "scale(1)" : "scale(0.6)", transformOrigin: `${x}px ${y}px`, transition: `opacity 360ms ${EASE} ${(T * inv(g.a1) + 60).toFixed(0)}ms, transform 520ms ${EASE} ${(T * inv(g.a1) + 60).toFixed(0)}ms` }}>
+        <foreignObject x={x - chip / 2} y={y - chip / 2} width={chip} height={chip}><Chip name={t.name} i={i} size={chip} /></foreignObject></g>; })}
+    <text x={C} y={C - 3} textAnchor="middle" style={{ ...T9, fill: "rgba(244,237,228,0.86)", opacity: on ? 1 : 0, transition: "opacity 500ms 300ms" }}>BY DAYS</text>
+    <text x={C} y={C + 13} textAnchor="middle" style={{ ...T9, fill: "rgba(244,237,228,0.86)", opacity: on ? 1 : 0, transition: "opacity 500ms 300ms" }}>USED</text>
+  </svg>;
+}
 function FrameTools(c: FrameCtx) {
-  const mx = Math.max(1, ...D.aiTools.map((t: { days: number }) => t.days));
-  return <Shell>
-    <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.aiTitle}</div></Fade>
-    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 28 }}>
-      {D.aiTools.slice(0, 5).map((t: { name: string; days: number; events: number; unit: string }, i: number) => <Fade key={t.name} d={400 + i * 140} y={16}>
-        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
-          <span style={{ width: 22, height: 28, flex: "none", display: "flex", alignItems: "center", color: i === 0 ? INK.paper : col(false, 0.9) }}><Logo k={TOOL_LOGO[t.name]} size={20} /></span>
-          <div style={{ flex: 1, minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}>{t.name}</div>
-            {t.events ? <div style={{ ...TS.note, color: col(false, 0.88) }}>{`${NUM(t.events)} ${t.events === 1 ? String(t.unit).replace(/s$/, "") : t.unit}`}</div> : null}</div>
-          <span style={{ ...TS.label, lineHeight: "28px", color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{`${NUM(t.days)} ${t.days === 1 ? "day" : "days"}`}</span>
-        </div>
-        <Bar v={t.days} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
-    </div>
-    <div />
-  </Shell>;
+  const tools: Tool[] = D.aiTools.slice(0, 5), pct = pcts(tools.map((t: Tool) => t.days)), many = tools.length > 3;
+  const ring = <HarnessRing tools={tools} pct={pct} size={FMT.two ? 326 : many ? 260 : 300} />;
+  const legend = <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: many ? 12 : 20 }}>
+    {tools.map((t: Tool, i: number) => <Fade key={t.name} d={400 + i * 140} y={16}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <Chip name={t.name} i={i} size={28} />
+        <div style={{ flex: 1, minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}>{t.name}</div>
+          <div style={{ ...TS.note, color: col(false, 0.88) }}>{[`${NUM(t.days)} ${t.days === 1 ? "day" : "days"}`, t.events ? `${NUM(t.events)} ${t.events === 1 ? String(t.unit).replace(/s$/, "") : t.unit}` : ""].filter(Boolean).join(" · ")}</div></div>
+        <span style={{ ...TS.label, lineHeight: "28px", color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{`${pct[i]}%`}</span>
+      </div></Fade>)}
+  </div>;
+  const title = <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.aiTitle}</div></Fade>;
+  return FMT.two ? <Shell solo side={ring}>{title}{legend}</Shell> : <Shell>{title}{ring}{legend}</Shell>;
 }
 // ---------- 8 · Archetype
 function FrameArchetype(c: FrameCtx) {
-  return <Shell solo>
+  return <Shell solo sideLast>
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, fontSize: 64, lineHeight: "72px", ...fitAll(D.archetype, { ...TS.display, fontSize: 64, lineHeight: "72px" }, { wrap: 1 }), color: INK.paper }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div style={{ color: INK.amber }}><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
-    <Fade d={1700} ko><div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      {D.archetypeStats.map(([v, l]: [string, string]) => <div key={l} style={{ display: "flex", alignItems: "baseline", gap: 16 }}><span style={{ ...TS.stat, color: INK.paper, minWidth: 120, flex: "none" }}>{v}</span><span style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span></div>)}
+    <Fade d={1700} ko><div style={{ display: "grid", gridTemplateColumns: "minmax(120px, max-content) 1fr", columnGap: 16, rowGap: 24, alignItems: "baseline" }}>
+      {D.archetypeStats.map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span>])}
     </div></Fade>
   </Shell>;
 }
@@ -540,9 +639,9 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   </div>;
 }
 function FrameCardReveal(c: FrameCtx) {
-  return <Shell justify="space-between">
+  return <Shell justify="space-between" center>
     <Fade d={100} ko><Label>{`Your card · ${D.year} edition`}</Label><div style={{ ...TS.lead, color: INK.paper, marginTop: 16 }}>{D.cardTitle}</div></Fade>
-    <Fade d={500} y={48} style={{ alignSelf: "center" }}><CardSlot card={c.card} w={256} light={false} /></Fade>
+    <Fade d={500} y={48} style={{ alignSelf: "center" }}><CardSlot card={c.card} w={FMT.two ? 300 : 256} light={false} /></Fade>
     <Fade d={1000} ko><Label>Tilt it · tap to keep going</Label></Fade>
   </Shell>;
 }
@@ -560,6 +659,8 @@ const ICON: Record<string, string> = {
   replay: "M3.3 8a4.7 4.7 0 1 0 1.4-3.3M3.3 2.6v2.8h2.8",
   expand: "M9.6 2.6h3.8v3.8M13.4 2.6 9.3 6.7M6.4 13.4H2.6V9.6M2.6 13.4l4.1-4.1",
   close: "M4 4l8 8M12 4l-8 8",
+  copy: "M5.6 5.6V3.4c0-.5.4-.9.9-.9h6.1c.5 0 .9.4.9.9v6.1c0 .5-.4.9-.9.9h-2.2M3.4 5.6h6.1c.5 0 .9.4.9.9v6.1c0 .5-.4.9-.9.9H3.4a.9.9 0 0 1-.9-.9V6.5c0-.5.4-.9.9-.9z",
+  check: "M3.6 8.3 6.6 11.2 12.4 5",
   link: "M6.9 9.1l2.2-2.2M7.6 4.4l.9-.9a2.5 2.5 0 0 1 3.5 3.5l-.9.9M8.4 11.6l-.9.9A2.5 2.5 0 0 1 4 9l.9-.9",
 };
 function Icon(p: { d: string; size?: number }) {
@@ -579,12 +680,12 @@ function FrameCard(c: FrameCtx) {
   const say = (s: string) => { setToast(s); window.clearTimeout(tid.current); tid.current = window.setTimeout(() => setToast(""), 2600); };
   const expand = () => { const el = slot.current && slot.current.querySelector("[data-card-slot]"); if (el) c.expand(el.getBoundingClientRect()); };
   return <>
-    <Shell>
+    <Shell center>
       <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{c.card.views.length > 2 ? "Tilt for three views. Tap to flip." : "Tilt for two views. Tap to flip."}</div></Fade>
       <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ opacity: c.focused ? 0 : 1 }}>
-        <CardSlot card={c.card} w={256} light flip lenticular corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
+        <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
       </div></Fade>
-      <Fade d={800} ko><div style={{ display: "flex", gap: 8 }}>
+      <Fade d={800} ko><div style={{ display: "flex", gap: 8, width: FMT.two ? 326 : undefined }}>
         <PressBtn label="Share" icon="share" on={() => setSheet("share")} primary grow={1.5} />
         <PressBtn label="Save" icon="save" on={() => setSheet("save")} />
         <IconBtn icon="replay" label="Replay the story" on={c.replay} /></div>
@@ -768,46 +869,61 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     return () => { cancelAnimationFrame(id); MODAL.current = null; };
   }, []);
   const verb = p.mode === "share" ? "Share" : "Save";
-  const act = (img: ShareImg) => {
-    const download = () => { const a = document.createElement("a"); a.href = img.url; a.download = img.name; document.body.appendChild(a); a.click(); a.remove(); };
-    const done = (s: string) => { p.say(s); shut.current(); };
-    if (p.mode === "save") { try { download(); done("Saved"); } catch (e) { done("Save isn't available here"); } return; }
-    const fallback = () => { try { download(); } catch (e) { /* nowhere to save */ }
-      if (navigator.clipboard) navigator.clipboard.writeText(CAPTION).then(() => done("Saved · caption and link copied"), () => done("Saved the image")); else done("Saved the image"); };
-    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean; share?: (d: { files: File[]; title: string; text: string }) => Promise<void> };
-    if (img.file && nav.share && nav.canShare && nav.canShare({ files: [img.file] })) nav.share({ files: [img.file], title: `My ${D.year} Builder Wrapped`, text: CAPTION }).then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") fallback(); });
-    else fallback();
-  };
+  // Save downloads at once. Share picks an image, then where it goes: the device's own share sheet where it takes images;
+  // otherwise the image goes onto the clipboard and the post opens with the caption and link filled in, to paste it into.
+  const share = p.mode === "share"; const [pick, setPick] = useState<"card" | "wrapped">("card");
+  const sel = (): ShareImg | null => (p.set ? (pick === "card" ? p.set.card : p.set.wrapped) : null);
+  const download = (img: ShareImg) => { const a = document.createElement("a"); a.href = img.url; a.download = img.name; document.body.appendChild(a); a.click(); a.remove(); };
+  const done = (s: string) => { p.say(s); shut.current(); };
+  const save = (img: ShareImg) => { try { download(img); done("Saved"); } catch (e) { done("Save isn't available here"); } };
+  const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean; share?: (d: { files?: File[]; title?: string; text?: string }) => Promise<void> };
+  const sys = !!(p.set && p.set.card.file && nav.share && nav.canShare && nav.canShare({ files: [p.set.card.file] }));
+  const copyImg = (img: ShareImg): Promise<boolean> => { // started inside the tap, as Safari and Chrome both require; false where a browser can't hold an image
+    try { const CI = (window as unknown as { ClipboardItem?: new (d: Record<string, Blob>) => ClipboardItem }).ClipboardItem; if (img.file && CI && navigator.clipboard && navigator.clipboard.write) return navigator.clipboard.write([new CI({ "image/png": img.file })]).then(() => true, () => false); } catch (e) { /* no image clipboard */ }
+    return Promise.resolve(false); };
+  const to = (url: string) => { const img = sel(); if (!img) return; const c = copyImg(img); window.open(url, "_blank", "noopener");
+    c.then((ok: boolean) => { if (!ok) { try { download(img); } catch (e) { /* nowhere to save */ } } done(ok ? "Image copied · paste it into your post" : "Image saved · attach it to your post"); }); };
+  const q = encodeURIComponent(CAPTION);
+  const DEST: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }[] = [
+    ...(sys ? [{ k: "sys", label: "Share…", icon: "share", run: () => { const img = sel(); if (img && img.file && nav.share) nav.share({ files: [img.file], title: `My ${D.year} Builder Wrapped`, text: CAPTION }).then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") p.say("The share sheet didn't open"); }); } }] : []),
+    { k: "copy", label: "Copy image", icon: "copy", run: () => { const img = sel(); if (!img) return; copyImg(img).then((ok: boolean) => { if (ok) done("Image copied"); else { try { download(img); } catch (e) { /* nowhere */ } done("This browser can't copy images · saved it instead"); } }); } },
+    { k: "x", label: "X", logo: "x", run: () => to(`https://x.com/intent/post?text=${q}`) },
+    { k: "in", label: "LinkedIn", mono: "in", run: () => to(`https://www.linkedin.com/feed/?shareActive=true&text=${q}`) },
+    { k: "threads", label: "Threads", logo: "threads", run: () => to(`https://www.threads.net/intent/post?text=${q}`) },
+    { k: "bsky", label: "Bluesky", logo: "bluesky", run: () => to(`https://bsky.app/intent/compose?text=${q}`) },
+    ...(sys ? [] : [{ k: "link", label: "Copy link", icon: "link", run: () => { if (navigator.clipboard) navigator.clipboard.writeText(REPO_URL).then(() => done("Link copied"), () => p.say("The link didn't copy")); } }]),
+  ];
   // Mobile: a sheet from the bottom. Square and full screen: a dialog in the middle. Both images stand at one height, each at its own shape.
-  const two = FMT.two; const PH = two ? 232 : 184;
+  const two = FMT.two; const PH = two ? 232 : share ? 164 : 184;
   return <div data-interactive="1" role="dialog" aria-modal="true" aria-labelledby="bw-share-title" onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
     <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
     <div ref={panel} style={{ position: "absolute", ...(two ? { left: "50%", top: "50%", width: 528 } : { left: 12, right: 12, bottom: 12 }), boxSizing: "border-box", padding: two ? 32 : 24, borderRadius: two ? 32 : 28, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: `${two ? "translate(-50%, -50%) " : ""}translateY(${on || p.reduced ? 0 : 24}px)`, opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div id="bw-share-title" style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 24, lineHeight: "32px", letterSpacing: "-0.01em", color: INK.riso }}>{`${verb} your Wrapped`}</div>
-          <div style={{ ...TS.note, textWrap: "balance", marginTop: 4, color: "rgba(26,26,31,0.72)" }}>Each image carries the link to make your own.</div>
+          <div style={{ ...TS.note, textWrap: "balance", marginTop: 4, color: "rgba(26,26,31,0.72)" }}>{share ? "Pick one, then where it goes. It carries the link to make your own." : "Each image carries the link to make your own."}</div>
         </div>
         <IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginTop: -4, marginRight: -8 }} />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 24 }}>
-        <Tile img={p.set ? p.set.card : null} ratio={[4, 5]} ph={PH} icon={p.mode} title="Your card" sub="On its own" label={`${verb} your card`} on={act} />
-        <Tile img={p.set ? p.set.wrapped : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Whole Wrapped" sub="All on one page" label={`${verb} your whole Wrapped`} on={act} />
+      <div role={share ? "radiogroup" : undefined} aria-label={share ? "The image to share" : undefined} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 24 }}>
+        <Tile img={p.set ? p.set.card : null} ratio={[4, 5]} ph={PH} icon={p.mode} title="Your card" sub="On its own" label={share ? "Your card" : "Save your card"} on={share ? () => setPick("card") : save} picked={share ? pick === "card" : undefined} />
+        <Tile img={p.set ? p.set.wrapped : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Whole Wrapped" sub="All on one page" label={share ? "Whole Wrapped" : "Save your whole Wrapped"} on={share ? () => setPick("wrapped") : save} picked={share ? pick === "wrapped" : undefined} />
       </div>
+      {share ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${DEST.length}, minmax(0, 1fr))`, gap: 4, marginTop: 20 }}>{DEST.map((d: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }) => <Dest key={d.k} label={d.label} icon={d.icon} logo={d.logo} mono={d.mono} off={!p.set} run={d.run} />)}</div> : null}
     </div>
   </div>;
 }
 // One choice: the image that goes out, standing on a dotted canvas with its shape named like a frame, then its name and the action
-function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: string; title: string; sub: string; label: string; on: (img: ShareImg) => void }) {
+function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: string; title: string; sub: string; label: string; on: (img: ShareImg) => void; picked?: boolean }) {
   const [hover, setHover] = useState(false); const [press, setPress] = useState(false);
-  const ih = p.ph - 50, iw = Math.round((ih * p.ratio[0]) / p.ratio[1]); const lit = hover && !!p.img;
-  return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} aria-busy={!p.img} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
+  const ih = p.ph - 50, iw = Math.round((ih * p.ratio[0]) / p.ratio[1]); const lit = hover && !!p.img; const radio = p.picked !== undefined, on = !!p.picked;
+  return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} aria-busy={!p.img} role={radio ? "radio" : undefined} aria-checked={radio ? on : undefined} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
     onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
-    style={{ all: "unset", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column", padding: 8, borderRadius: 20, cursor: p.img ? "pointer" : "progress", background: `rgba(26,26,31,${lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` }}>
+    style={{ all: "unset", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column", padding: 8, borderRadius: 20, cursor: p.img ? "pointer" : "progress", background: `rgba(26,26,31,${on ? 0.11 : lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${on ? 0.16 : lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` }}>
     <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.13) 1px, transparent 1.3px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
       <span style={{ display: "flex", flexDirection: "column", gap: 6, width: iw, transform: lit ? "translateY(-3px)" : "none", transition: `transform 220ms ${EASE}` }}>
         <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 14, color: `rgba(26,26,31,${lit ? 1 : 0.68})`, transition: "color 160ms" }}>
-          <span style={{ fontFamily: F_MONO, fontWeight: 500, fontSize: 10, lineHeight: "12px", letterSpacing: "0.08em", color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span><Icon d={p.icon} size={14} />
+          <span style={{ fontFamily: F_MONO, fontWeight: 500, fontSize: 10, lineHeight: "12px", letterSpacing: "0.08em", color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span>{radio ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{on ? <Icon d="check" size={12} /> : null}</span> : <Icon d={p.icon} size={14} />}
         </span>
         {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ display: "block", width: iw, height: ih, borderRadius: 4, boxShadow: `0 0 0 1px rgba(26,26,31,0.08), 0 ${lit ? 10 : 6}px ${lit ? 24 : 16}px rgba(26,26,31,${lit ? 0.24 : 0.16})`, transition: `box-shadow 220ms ${EASE}` }} />
           : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: iw, height: ih, boxSizing: "border-box", borderRadius: 4, border: "1px dashed rgba(26,26,31,0.3)", fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(26,26,31,0.68)" }}>Painting</span>}
@@ -817,6 +933,16 @@ function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: stri
       <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", color: INK.riso }}>{p.title}</span>
       <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.72)" }}>{p.sub}</span>
     </span>
+  </button>;
+}
+function Dest(p: { label: string; icon?: string; logo?: string; mono?: string; off: boolean; run: () => void }) {
+  const [hover, setHover] = useState(false); const lit = hover && !p.off;
+  return <button data-interactive="1" disabled={p.off} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.run(); }} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
+    style={{ all: "unset", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: p.off ? "progress" : "pointer" }}>
+    <span style={{ width: 44, height: 44, borderRadius: 22, display: "flex", alignItems: "center", justifyContent: "center", color: lit ? "#F7F2EA" : INK.riso, background: lit ? INK.riso : "rgba(26,26,31,0.07)", transition: "background 160ms, color 160ms" }}>
+      {p.logo ? <Logo k={p.logo} size={18} /> : p.mono ? <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 17, lineHeight: "18px", letterSpacing: "-0.02em" }}>{p.mono}</span> : <Icon d={p.icon || "share"} size={18} />}
+    </span>
+    <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 12, lineHeight: "16px", color: "rgba(26,26,31,0.72)", textAlign: "center", textWrap: "balance" }}>{p.label}</span>
   </button>;
 }
 // The card lifted to fill the screen over a blur of the story: it flies up from where it sits, and back on close.
@@ -878,9 +1004,9 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 3, name: "Favourite verb", dur: 6000, when: D.verbs.length >= 3, render: (c: FrameCtx) => <FrameVerbs {...c} /> },
   { scene: 3, name: "Word of the year", dur: 5500, when: !!D.topWord, render: (c: FrameCtx) => <FrameWord {...c} /> },
   { scene: 4, name: "Tour dates", dur: 7000, when: D.tour.length >= 3, render: (c: FrameCtx) => <FrameTour {...c} /> },
-  { scene: 4, name: "Busiest day", dur: 5500, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line="commits in one day." sub={NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`)} /> },
-  { scene: 4, name: "Longest streak", dur: 5500, when: D.streak.n >= 2, render: () => <FrameBigStat label="Longest streak" value={D.streak.n} line="days in a row." sub={`${D.streak.from} → ${D.streak.to}`} extra={<StreakDots />} /> },
-  { scene: 4, name: "Late nights", dur: 5500, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} /> },
+  { scene: 4, name: "Busiest day", dur: 5500, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line="commits in one day." sub={NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`)} graph={<Clock24 span={[TOD(D.busiest.first), TOD(D.busiest.last)]} ends={[D.busiest.first, D.busiest.last]} label={`${D.busiest.date}: the first commit at ${D.busiest.first}, the last at ${D.busiest.last}`} />} /> },
+  { scene: 4, name: "Longest streak", dur: 5500, when: D.streak.n >= 2, render: () => <FrameBigStat label="Longest streak" value={D.streak.n} line="days in a row." sub={`${D.streak.from} → ${D.streak.to}`} extra={<StreakDots />} graph={<StreakCal />} /> },
+  { scene: 4, name: "Late nights", dur: 5500, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} graph={<Clock24 bars={D.hours} hot={(h: number) => h >= 22 || h < 4} label={`Commits by hour of the day; ${D.late.share}% between 10 PM and 4 AM`} />} /> },
   { scene: 5, name: "Guess your hour", dur: 6000, wait: true, render: (c: FrameCtx) => <FrameHours {...c} /> },
   { scene: 5, name: D.weekTitle, dur: 6000, render: (c: FrameCtx) => <FrameWeek {...c} /> },
   { scene: 7, name: `${D.langShare}% ${D.langs.length ? D.langs[0][0] : ""}`, dur: 6000, when: D.langs.length > 0, render: (c: FrameCtx) => <FrameLang {...c} /> },
