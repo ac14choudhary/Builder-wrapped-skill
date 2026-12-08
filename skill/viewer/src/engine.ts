@@ -57,8 +57,8 @@ const DRIFT_AMP = 1.15, DRIFT_RATE = 1.25, DRIFT_WANDER = 0.3;
 const driftX = (a: number, tm: number, per: number, ph: number) => a * DRIFT_AMP * (Math.cos((tm * TAU) / per + ph) + DRIFT_WANDER * Math.sin((tm * TAU) / (per * 2.3) + ph * 2.1));
 const driftY = (a: number, tm: number, per: number, ph: number) => a * DRIFT_AMP * (Math.sin((tm * TAU) / per + ph) + DRIFT_WANDER * Math.cos((tm * TAU) / (per * 2.9) + ph * 0.7));
 
-function bgField(buf: Float32Array, W: number, H: number, t: number, S: SceneBg, aspect: number) {
-  const Wn = aspect >= 1 ? aspect : 1, Hn = aspect >= 1 ? 1 : 1 / aspect;
+function bgField(buf: Float32Array, W: number, H: number, t: number, S: SceneBg, aspect: number, span?: number[]) {
+  const Wn = span ? span[0] : aspect >= 1 ? aspect : 1, Hn = span ? span[1] : aspect >= 1 ? 1 : 1 / aspect;
   const light = !!S.light, b = S.base; const tm = t * DRIFT_RATE;
   const bl = S.blobs.map((o: Blob) => ({ c: o.c, w: o.w, s: o.s, x: (o.x + driftX(o.ax, tm, o.per, o.ph)) * Wn, y: (o.y + driftY(o.ay, tm, o.per * 1.17, o.ph * 1.3)) * Hn }));
   const g = S.glow; let gx = 0, gy = 0;
@@ -101,12 +101,30 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
   let W = 0, H = 0, buf = new Float32Array(3), img: ImageData | null = null, cw = 1, chh = 1;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let scene = 0, ko: number[][] = [];
+  // Where words sit the field never opens a hole (a cut-out read as a glitch box): near them its tone thins (to KO_V), so the
+  // ASCII walks down its ramp to the lightest characters and the dither to its sparsest dots, and what's left turns toward the
+  // background, keeping KO_TONE of its contrast. koT is the target on a 6 px grid (0 under a word, back to 1 over KO_RAMP px); koM eases
+  // toward it, so the shade fades in with the words and out when they leave.
+  const KG = 6, KO_RAMP = 80, KO_TONE = 0.35, KO_V = 0.15; let kgW = 0, kgH = 0, koT = new Float32Array(1).fill(1), koM = new Float32Array(1).fill(1);
+  function koBuild() {
+    const w = Math.ceil(cw / KG) + 2, h = Math.ceil(chh / KG) + 2;
+    if (w !== kgW || h !== kgH) { kgW = w; kgH = h; koT = new Float32Array(w * h); koM = new Float32Array(w * h).fill(1); }
+    koT.fill(1);
+    for (const r of ko) {
+      const i0 = Math.max(0, Math.floor((r[0] - KO_RAMP) / KG)), i1 = Math.min(kgW - 1, Math.ceil((r[0] + r[2] + KO_RAMP) / KG));
+      const j0 = Math.max(0, Math.floor((r[1] - KO_RAMP) / KG)), j1 = Math.min(kgH - 1, Math.ceil((r[1] + r[3] + KO_RAMP) / KG));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const x = i * KG, y = j * KG, dx = Math.max(r[0] - x, 0, x - (r[0] + r[2])), dy = Math.max(r[1] - y, 0, y - (r[1] + r[3]));
+        const f = bgSS(0, KO_RAMP, Math.hypot(dx, dy)), k = j * kgW + i; if (f < koT[k]) koT[k] = f;
+      }
+    }
+  }
   let ovAmt = 1, ovTarget = 1, ovRate = 1 / 1.6; let pulseS: { x: number; y: number; t0: number; v: number } | null = null; let pulseReq: { x: number; y: number; v: number } | null = null;
   let trans: { kind: TransKind; t0: number } | null = null; let lastT = 0; let grainI = 0, grainOx = 0, grainOy = 0, lastGrain = -1;
   function size() {
     cw = canvas.clientWidth || 390; chh = canvas.clientHeight || 844;
     canvas.width = Math.round(cw * dpr); canvas.height = Math.round(chh * dpr); snap.width = canvas.width; snap.height = canvas.height;
-    W = 120; H = Math.max(2, Math.round((120 * chh) / cw)); small.width = W; small.height = H; buf = new Float32Array(W * H * 3); img = sctx.createImageData(W, H);
+    W = 120; H = Math.max(2, Math.round((120 * chh) / cw)); small.width = W; small.height = H; buf = new Float32Array(W * H * 3); img = sctx.createImageData(W, H); koBuild();
   }
   size();
   function setScene(s: number, kind: TransKind | null) {
@@ -123,16 +141,19 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
     if (pulseReq) { pulseS = { x: pulseReq.x, y: pulseReq.y, v: pulseReq.v, t0: t }; pulseReq = null; }
     if (pulseS && (t - pulseS.t0) * pulseS.v > Math.hypot(cw, chh) + 260) pulseS = null;
     const aG = bgSS(0, 1, ovAmt); const ps = pulseS;
+    const ke = reduced ? 1 : 1 - Math.exp(-dtE / 0.16); if (ke > 0) for (let k = 0; k < koM.length; k++) koM[k] += (koT[k] - koM[k]) * ke;
     // per-cell overlay amount: the eased global amount, or the burst's wave front painting the field in behind it (soft 120 px edge)
     const camt = (x: number, y: number) => { if (!ps) return aG; const R = (t - ps.t0) * ps.v; const q = bgSS(0, 1, (R - Math.hypot(x - ps.x, y - ps.y)) / 120 + 0.15); return Math.max(aG, q); };
-    bgField(buf, W, H, t, S, cw / chh);
+    const U = Math.min(cw, chh * 0.62); bgField(buf, W, H, t, S, cw / chh, [cw / U, chh / U]); // blobs keep the vertical story's size next to the words in every format (on a wide or square stage they had grown 2x and flooded it)
     const d = img.data;
     if (S.light) { for (let p = 0, q = 0; p < buf.length; p += 3, q += 4) { d[q] = buf[p] * 255; d[q + 1] = buf[p + 1] * 255; d[q + 2] = buf[p + 2] * 255; d[q + 3] = 255; } }
     else gradeInto(buf, d);
     sctx.putImageData(img, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high"; ctx.drawImage(small, 0, 0, cw, chh);
-    const kf = (x: number, y: number) => { let f = 1; for (const r of ko) { const dx = Math.max(r[0] - x, 0, x - (r[0] + r[2])), dy = Math.max(r[1] - y, 0, y - (r[1] + r[3])); f = Math.min(f, bgSS(8, 48, Math.hypot(dx, dy))); } return f; };
+    const kf = (x: number, y: number) => { const gx = Math.max(0, Math.min(kgW - 1.001, x / KG)), gy = Math.max(0, Math.min(kgH - 1.001, y / KG)); const i = gx | 0, j = gy | 0, fx = gx - i, k = j * kgW + i; const a = koM[k] + (koM[k + 1] - koM[k]) * fx, b = koM[k + kgW] + (koM[k + kgW + 1] - koM[k + kgW]) * fx; return a + (b - a) * (gy - j); };
+    // a glyph or dot's colour: its own (r,g,b), or near a word pulled toward the background under it, keeping KO_TONE of the contrast
+    const toneAt = (r: number, g: number, b: number, k: number, px: number, py: number) => { if (k < 0.999) { const i = Math.min(W - 1, Math.max(0, Math.floor((px / cw) * W))), j = Math.min(H - 1, Math.max(0, Math.floor((py / chh) * H))), o = (j * W + i) * 4, q = KO_TONE + (1 - KO_TONE) * k; r = d[o] / 255 + (r - d[o] / 255) * q; g = d[o + 1] / 255 + (g - d[o + 1] / 255) * q; b = d[o + 2] / 255 + (b - d[o + 2] / 255) * q; } return `rgb(${(r * 255) | 0},${(g * 255) | 0},${(b * 255) | 0})`; };
     const sample = (px: number, py: number): RGB => { const i = Math.min(W - 1, Math.max(0, Math.floor((px / cw) * W))), j = Math.min(H - 1, Math.max(0, Math.floor((py / chh) * H))); const k = (j * W + i) * 3; return [buf[k], buf[k + 1], buf[k + 2]]; };
     const V = S.ov;
     if (V) {
@@ -150,12 +171,12 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
           for (let x = cwid / 2; x < cw; x += cwid) {
             const am = camt(x, y); if (am <= 0.004) continue; const thE = th + (1 - am) * 0.2;
             const c = sample(x, y); const L = lum(c); if (L <= thE) continue;
-            const m = bgSS(thE, thE + fade, L) * kf(x, y) * am; if (m <= 0.01) continue;
-            const v = Math.max(0, Math.min(1, ((L - thE) / (1 - thE)) * gain * (0.5 + 0.5 * am) + wave(x, y)));
+            const m = bgSS(thE, thE + fade, L) * am; if (m <= 0.01) continue; // the field (and its dark backing) runs on under words; only the glyph's tone changes there
+            const kk = kf(x, y); const v = Math.max(0, Math.min(1, ((L - thE) / (1 - thE)) * gain * (0.5 + 0.5 * am) + wave(x, y))) * (KO_V + (1 - KO_V) * kk);
             ctx.globalAlpha = knock * m * m; ctx.fillStyle = "#000"; ctx.fillRect(x - cwid / 2, y - ch / 2, cwid, ch);
             let idx = Math.max(1, Math.round(v * (ramp.length - 1)));
             if (V.ramp === "binary") idx = ((row * 7 + Math.round(x / cwid) * 13) % 5 < 2) ? 1 : 2; // binary stream: glyph pattern travels with the rows
-            const lift = 0.45; ctx.fillStyle = `rgb(${((c[0] + (1 - c[0]) * lift) * 255) | 0},${((c[1] + (1 - c[1]) * lift) * 255) | 0},${((c[2] + (1 - c[2]) * lift) * 255) | 0})`;
+            const lift = 0.45; ctx.fillStyle = toneAt(c[0] + (1 - c[0]) * lift, c[1] + (1 - c[1]) * lift, c[2] + (1 - c[2]) * lift, kk, x, y);
             ctx.globalAlpha = Math.min(1, (0.35 + 0.65 * v) * m); ctx.fillText(ramp[idx], x, y);
           }
         }
@@ -165,14 +186,14 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
         for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
           const am = camt(i * s + s / 2, j * s + s / 2); const thE = th + (1 - am) * 0.2;
           const c = sample(i * s + s / 2, j * s + s / 2); const L = lum(c); if (am <= 0.004 || L <= thE) continue;
-          const v = Math.max(0, Math.min(0.78, bgSS(thE, thE + 0.42, L) * gain * 0.9 * (0.5 + 0.5 * am) + wave(i * s, j * s))); let on: boolean, fz = 1;
+          const kk = kf(i * s + s / 2, j * s + s / 2); const v = Math.max(0, Math.min(0.78, bgSS(thE, thE + 0.42, L) * gain * 0.9 * (0.5 + 0.5 * am) + wave(i * s, j * s))) * (KO_V + (1 - KO_V) * kk); let on: boolean, fz = 1;
           if (err) { const k = (j + 1) * (gw + 4) + (i + 1); const vv = v + err[k]; on = vv > 0.5; const e = (vv - (on ? 1 : 0)) / 8; err[k + 1] += e; err[k + 2] += e; err[k + gw + 3] += e; err[k + gw + 4] += e; err[k + gw + 5] += e; err[k + 2 * (gw + 4) + 1] += e; }
           else { const b4 = BG_BAYER[(j % 4) * 4 + (i % 4)]; fz = bgSS(b4, b4 + 0.06, v); on = fz > 0; } // a cell fades in over the last 0.06 above its threshold, so cells ease on and off as the field drifts instead of popping
-          const m = bgSS(thE, thE + fade, L) * kf(i * s, j * s) * am; if (m <= 0.01) continue;
-          if (inv) { if (!on) continue; ctx.globalAlpha = m * 0.9 * fz; ctx.fillStyle = "rgb(26,26,31)"; ctx.fillRect(i * s, j * s, s - gap, s - gap); continue; }
+          const m = bgSS(thE, thE + fade, L) * am; if (m <= 0.01) continue;
+          if (inv) { if (!on) continue; ctx.globalAlpha = m * 0.9 * fz; ctx.fillStyle = toneAt(26 / 255, 26 / 255, 31 / 255, kk, i * s + s / 2, j * s + s / 2); ctx.fillRect(i * s, j * s, s - gap, s - gap); continue; }
           ctx.globalAlpha = knock * m * m * 0.8; ctx.fillStyle = "#000"; ctx.fillRect(i * s, j * s, s, s);
           if (!on) continue;
-          const lift = 0.38; ctx.globalAlpha = m * fz; ctx.fillStyle = `rgb(${((c[0] + (1 - c[0]) * lift) * 255) | 0},${((c[1] + (1 - c[1]) * lift) * 255) | 0},${((c[2] + (1 - c[2]) * lift) * 255) | 0})`;
+          const lift = 0.38; ctx.globalAlpha = m * fz; ctx.fillStyle = toneAt(c[0] + (1 - c[0]) * lift, c[1] + (1 - c[1]) * lift, c[2] + (1 - c[2]) * lift, kk, i * s + s / 2, j * s + s / 2);
           ctx.fillRect(i * s, j * s, s - gap, s - gap);
         }
       }
@@ -207,7 +228,7 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
     if (pat) { ctx.setTransform(1, 0, 0, 1, -grainOx, -grainOy); ctx.fillStyle = pat; ctx.fillRect(grainOx, grainOy, canvas.width, canvas.height); }
     ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; ctx.setTransform(1, 0, 0, 1, 0, 0);
   }
-  return { frame, size, setScene: setScene, setKo: (r: number[][]) => { ko = r; }, setOv, pulse };
+  return { frame, size, setScene: setScene, setKo: (r: number[][]) => { ko = r; koBuild(); }, setOv, pulse };
 }
 
 // ---- Fx layer (above the background canvas, below the story text): the hold-to-compile dither orb and the glyph burst that carries into the first frame.

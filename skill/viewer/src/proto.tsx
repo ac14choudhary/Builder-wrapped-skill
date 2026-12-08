@@ -152,10 +152,13 @@ function Logo(p: { k?: string; size?: number }) {
 }
 
 // Frame shell: one idea per frame, 32 px margins, content under the 64 px chrome.
-function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean }) {
+// solo: a hero frame (kicker, one big thing, a footnote) keeps the phone's single column in square and full screen, on the left
+// column's edge, so it reads top to bottom instead of zig-zagging across two columns
+function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean }) {
   const col: CSSProperties = { position: "absolute", top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" };
   if (!FMT.two) return <div style={{ ...col, left: M, right: M }}>{p.children}</div>;
   if (p.single) return <div style={{ ...col, left: Math.round((FMT.w - 326) / 2), width: 326 }}>{p.children}</div>;
+  if (p.solo) return <div style={{ ...col, left: FMT.colX, width: 326 }}>{p.children}</div>;
   const kids = (Array.isArray(p.children) ? p.children : [p.children]).filter((k: unknown) => k !== null && k !== undefined && k !== false) as ReactNode[];
   const n = kids.length, head = kids[0], foot = n >= 3 ? kids[n - 1] : null, mid = kids.slice(1, n >= 3 ? n - 1 : n);
   return <div style={{ position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", gridTemplateRows: "auto 1fr auto", columnGap: FMT.gap, overflowWrap: "anywhere" }}>
@@ -230,7 +233,7 @@ function FrameReady(c: FrameCtx) {
 }
 // ---------- 1 · Glow-up
 function FrameGlow(c: FrameCtx) {
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>{D.glow.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.contributions), color: INK.paper }}><Count to={D.contributions} from={D.prev} d={300} dur={1800} /></div>
       <Fade d={1900}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>Last year: <span style={{ color: INK.accentLg }}>{NUM(D.prev)}</span>.</div></Fade></div>
@@ -289,7 +292,7 @@ function FrameSurfaces(c: FrameCtx) {
   </Shell>;
 }
 function FrameFlagship(c: FrameCtx) {
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>Flagship</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.display, ...fitSize(D.flagship.name, TS.display), color: INK.paper }}><Scramble text={D.flagship.name} d={200} /></div>
       <Fade d={700}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.flagship.commits} d={700} /> of {NUM(D.commits)} commits</div></Fade></div>
@@ -308,7 +311,7 @@ function FrameTop5(c: FrameCtx) {
   </Shell>;
 }
 function FrameNewRepos(c: FrameCtx) {
-  return <Shell>
+  return <Shell solo>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.newRepos), color: INK.paper }}><Count to={D.newRepos} d={200} dur={1200} /></div>
       <Fade d={1200}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.newRepos === 1 ? "new thing started." : "new things started."}</div></Fade></div>
     <Fade d={1600} ko><div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -324,7 +327,7 @@ function FrameLyrics(c: FrameCtx) {
     const step = (now: number) => { const e = Math.max(0, now - t0); const li = Math.min(D.lyrics.length - 1, Math.floor(e / LYRIC_MS)); setI(li); setK(Math.min(1, (e - li * LYRIC_MS) / (LYRIC_MS * 0.7))); raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, []);
   const pitch = 168;
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>Your own words · commits</Label></Fade>
     <div data-ko="1" style={{ position: "relative", height: 504, overflow: "hidden", WebkitMaskImage: "linear-gradient(transparent, #000 22%, #000 78%, transparent)", maskImage: "linear-gradient(transparent, #000 22%, #000 78%, transparent)" }}>
       <div style={{ position: "absolute", left: 0, right: 0, top: 0, transform: `translateY(${pitch - i * pitch}px)`, transition: `transform 700ms ${EASE}` }}>
@@ -350,7 +353,7 @@ function FrameVerbs(c: FrameCtx) {
   </Shell>;
 }
 function FrameWord(c: FrameCtx) {
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>Word of the year</Label></Fade>
     <div data-ko="1" style={{ ...TS.stat, fontSize: 72, lineHeight: "80px", ...fitSize(D.topWord, { ...TS.stat, fontSize: 72, lineHeight: "80px" }), color: INK.paper }}><Scramble text={D.topWord} d={300} dur={1100} /></div>
     <Fade d={1300} ko><div style={{ ...TS.lead, color: INK.paper }}><Count to={D.topWordCount} d={1300} /> commit messages mention it.</div></Fade>
@@ -370,7 +373,7 @@ function FrameTour(c: FrameCtx) {
   </Shell>;
 }
 function FrameBigStat(p: { label: string; value: number; suffix?: string; line: string; sub: string; extra?: ReactNode }) {
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>{p.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(p.value), color: INK.paper }}><Count to={p.value} d={200} dur={1200} />{p.suffix ? <span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>{p.suffix}</span> : null}</div>
       <Fade d={1100}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{p.line}</div></Fade></div>
@@ -384,8 +387,8 @@ function StreakDot(p: { i: number }) { const on = useLater(1500 + p.i * 30); ret
 // ---------- 5 · Hours (vertical stack)
 const HOUR_LBL = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "A" : "P"}`;
 function FrameHours(c: FrameCtx) {
-  const [guess, setGuess] = useState<number | null>(null); const [rev, setRev] = useState(false);
-  const pick = (h: number) => { if (rev) return; setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 450); };
+  const [guess, setGuess] = useState<number | null>(null); const [rev, setRev] = useState(false); const [hov, setHov] = useState<number | null>(null);
+  const pick = (h: number) => { if (rev) return; setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 760); };
   const max = Math.max(1, ...D.hours), DOTS = 18; const PK = D.peakHour;
   const two = FMT.two;
   // Skip sits by the question: top right on the phone story, under the question in two columns (inside its clearing)
@@ -397,13 +400,15 @@ function FrameHours(c: FrameCtx) {
       {two ? skip : null}
     </div>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", marginTop: two ? 0 : 8 }}>
-      {D.hours.map((v: number, h: number) => { const n = Math.round((v / max) * DOTS); const peak = h === PK; const g = guess === h;
-        return <button key={h} data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); pick(h); }} aria-label={rev ? `${HOUR_FULL(h)}: ${v} commits` : `Guess ${HOUR_FULL(h)}`}
-          style={{ all: "unset", cursor: rev ? "default" : "pointer", display: "flex", alignItems: "center", height: 24, gap: 16, borderRadius: 6, boxShadow: g ? `inset 0 0 0 1px ${INK.ember}` : "none" }}>
-          <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak && rev ? INK.accentSm : col(false, 0.92) }}>{HOUR_LBL(h)}</span>
-          <span style={{ display: "flex", gap: 4, flex: 1 }}>{Array.from({ length: DOTS }, (_: unknown, i: number) => { const lit = rev && i < n;
-            return <span key={i} style={{ width: 8, height: 8, borderRadius: 4, background: lit ? (peak ? INK.ember : "rgba(244,237,228,0.88)") : "transparent", boxShadow: lit ? "none" : "inset 0 0 0 1px rgba(244,237,228,0.16)", transition: `background 240ms ${EASE} ${h * 30 + i * 12}ms` }} />; })}</span>
-          <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak ? INK.accentSm : col(false, 0.92), opacity: rev ? 1 : 0, transition: `opacity 300ms ${h * 30 + 300}ms` }}>{g && !peak ? "you" : NUM(v)}</span>
+      {D.hours.map((v: number, h: number) => { const n = Math.round((v / max) * DOTS); const peak = h === PK; const g = guess === h; const open = !rev && guess === null; const hv = open && hov === h;
+        // Pointing at an hour lifts its row; picking it fills its dots and turns its hour into a chip, which stays on through the reveal
+        return <button key={h} data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); pick(h); }} onPointerEnter={() => setHov(h)} onPointerLeave={() => setHov((o: number | null) => (o === h ? null : o))}
+          aria-label={rev ? `${HOUR_FULL(h)}: ${v} commits${g ? ", your guess" : ""}` : `Guess ${HOUR_FULL(h)}`} aria-pressed={g || undefined}
+          style={{ all: "unset", cursor: open ? "pointer" : "default", display: "flex", alignItems: "center", height: 24, gap: 16, margin: "0 -8px", padding: "0 8px", borderRadius: 12, background: hv ? "rgba(244,237,228,0.08)" : "transparent", transition: "background 160ms" }}>
+          <span style={{ width: 40, flex: "none", display: "flex", justifyContent: "flex-end" }}><span style={{ ...TS.label, height: 20, lineHeight: "20px", padding: "0 6px", marginRight: -6, borderRadius: 10, background: g ? (peak && rev ? INK.ember : INK.paper) : "transparent", color: g ? INK.riso : peak && rev ? INK.accentSm : hv ? INK.paper : col(false, 0.92), transition: `background 200ms ${EASE}, color 200ms` }}>{HOUR_LBL(h)}</span></span>
+          <span style={{ display: "flex", gap: 4, flex: 1 }}>{Array.from({ length: DOTS }, (_: unknown, i: number) => { const lit = rev ? i < n : g;
+            return <span key={i} style={{ width: 8, height: 8, borderRadius: 4, background: lit ? (rev ? (peak ? INK.ember : "rgba(244,237,228,0.88)") : INK.paper) : "transparent", boxShadow: lit ? "none" : `inset 0 0 0 1px rgba(244,237,228,${hv ? 0.44 : 0.16})`, transition: rev ? `background 240ms ${EASE} ${h * 30 + i * 12}ms, box-shadow 240ms ${EASE} ${h * 30 + i * 12}ms` : `background 200ms ${EASE} ${i * 12}ms, box-shadow 200ms ${EASE} ${i * 12}ms` }} />; })}</span>
+          <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak ? INK.accentSm : col(false, 0.92), opacity: rev ? 1 : 0, transition: `opacity 300ms ${h * 30 + 300}ms` }}>{NUM(v)}</span>
         </button>; })}
     </div>
     {two ? null : skip}
@@ -425,7 +430,7 @@ function FrameWeek(c: FrameCtx) {
 function FrameLang(c: FrameCtx) {
   const tot = D.langTotal; const colors = [INK.ember, INK.amber, INK.cool, "rgba(244,237,228,0.82)", "rgba(244,237,228,0.36)"];
   const on = useLater(1300);
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>Languages · by commit</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, color: INK.paper }}><Count to={D.langShare} d={200} dur={1200} /><span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>%</span></div>
       <Fade d={1000}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.langLine}</div></Fade></div>
@@ -483,7 +488,7 @@ function FrameTools(c: FrameCtx) {
 }
 // ---------- 8 · Archetype
 function FrameArchetype(c: FrameCtx) {
-  return <Shell>
+  return <Shell solo>
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, fontSize: 64, lineHeight: "72px", ...fitAll(D.archetype, { ...TS.display, fontSize: 64, lineHeight: "72px" }, { wrap: 1 }), color: INK.paper }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div style={{ color: INK.amber }}><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
     <Fade d={1700} ko><div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
@@ -773,28 +778,45 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     if (img.file && nav.share && nav.canShare && nav.canShare({ files: [img.file] })) nav.share({ files: [img.file], title: `My ${D.year} Builder Wrapped`, text: CAPTION }).then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") fallback(); });
     else fallback();
   };
-  return <div data-interactive="1" role="dialog" aria-modal="true" aria-label={`${verb} your Builder Wrapped`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
+  // Mobile: a sheet from the bottom. Square and full screen: a dialog in the middle. Both images stand at one height, each at its own shape.
+  const two = FMT.two; const PH = two ? 232 : 184;
+  return <div data-interactive="1" role="dialog" aria-modal="true" aria-labelledby="bw-share-title" onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
     <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
-    <div ref={panel} style={{ position: "absolute", ...(FMT.two ? { left: "50%", width: 440, marginLeft: -220, bottom: 24 } : { left: 12, right: 12, bottom: 12 }), padding: 24, borderRadius: 32, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: on || p.reduced ? "none" : "translateY(40px)", opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 40 }}><Label light>{verb}</Label><IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginRight: -8 }} /></div>
-      <div style={{ ...TS.lead, fontSize: 24, lineHeight: "32px", color: INK.riso, marginTop: 4 }}>{`${verb} your card, or your whole year.`}</div>
-      <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
-        <Tile img={p.set ? p.set.card : null} title="Your card" sub="The card on its own" label={`${verb} your card`} on={act} />
-        <Tile img={p.set ? p.set.wrapped : null} title="Whole Wrapped" sub="The year on one page" label={`${verb} your whole Wrapped`} on={act} />
+    <div ref={panel} style={{ position: "absolute", ...(two ? { left: "50%", top: "50%", width: 528 } : { left: 12, right: 12, bottom: 12 }), boxSizing: "border-box", padding: two ? 32 : 24, borderRadius: two ? 32 : 28, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: `${two ? "translate(-50%, -50%) " : ""}translateY(${on || p.reduced ? 0 : 24}px)`, opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div id="bw-share-title" style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 24, lineHeight: "32px", letterSpacing: "-0.01em", color: INK.riso }}>{`${verb} your Wrapped`}</div>
+          <div style={{ ...TS.note, textWrap: "balance", marginTop: 4, color: "rgba(26,26,31,0.72)" }}>Each image carries the link to make your own.</div>
+        </div>
+        <IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginTop: -4, marginRight: -8 }} />
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 20, ...TS.body, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.76)" }}><Icon d="link" />Both carry the link to make your own.</div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 24 }}>
+        <Tile img={p.set ? p.set.card : null} ratio={[4, 5]} ph={PH} icon={p.mode} title="Your card" sub="On its own" label={`${verb} your card`} on={act} />
+        <Tile img={p.set ? p.set.wrapped : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Whole Wrapped" sub="All on one page" label={`${verb} your whole Wrapped`} on={act} />
+      </div>
     </div>
   </div>;
 }
-function Tile(p: { img: ShareImg | null; title: string; sub: string; label: string; on: (img: ShareImg) => void }) {
+// One choice: the image that goes out, standing on a dotted canvas with its shape named like a frame, then its name and the action
+function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: string; title: string; sub: string; label: string; on: (img: ShareImg) => void }) {
   const [hover, setHover] = useState(false); const [press, setPress] = useState(false);
-  return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
+  const ih = p.ph - 50, iw = Math.round((ih * p.ratio[0]) / p.ratio[1]); const lit = hover && !!p.img;
+  return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} aria-busy={!p.img} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
     onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
-    style={{ all: "unset", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, cursor: p.img ? "pointer" : "progress", borderRadius: 18, transform: press ? "scale(0.97)" : "scale(1)", transition: `transform 160ms ${EASE}` }}>
-    <span style={{ height: 208, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: `rgba(26,26,31,${hover ? 0.1 : 0.06})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${hover ? 0.24 : 0.12})`, transition: "background 160ms, box-shadow 160ms" }}>
-      {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ maxWidth: "84%", maxHeight: "86%", borderRadius: 6, boxShadow: "0 8px 20px rgba(26,26,31,0.22)", transform: hover ? "translateY(-2px)" : "none", transition: `transform 200ms ${EASE}` }} /> : <span style={{ ...TS.label, fontSize: 12, color: "rgba(26,26,31,0.72)" }}>Painting…</span>}
+    style={{ all: "unset", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column", padding: 8, borderRadius: 20, cursor: p.img ? "pointer" : "progress", background: `rgba(26,26,31,${lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` }}>
+    <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.13) 1px, transparent 1.3px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
+      <span style={{ display: "flex", flexDirection: "column", gap: 6, width: iw, transform: lit ? "translateY(-3px)" : "none", transition: `transform 220ms ${EASE}` }}>
+        <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 14, color: `rgba(26,26,31,${lit ? 1 : 0.68})`, transition: "color 160ms" }}>
+          <span style={{ fontFamily: F_MONO, fontWeight: 500, fontSize: 10, lineHeight: "12px", letterSpacing: "0.08em", color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span><Icon d={p.icon} size={14} />
+        </span>
+        {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ display: "block", width: iw, height: ih, borderRadius: 4, boxShadow: `0 0 0 1px rgba(26,26,31,0.08), 0 ${lit ? 10 : 6}px ${lit ? 24 : 16}px rgba(26,26,31,${lit ? 0.24 : 0.16})`, transition: `box-shadow 220ms ${EASE}` }} />
+          : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: iw, height: ih, boxSizing: "border-box", borderRadius: 4, border: "1px dashed rgba(26,26,31,0.3)", fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(26,26,31,0.68)" }}>Painting</span>}
+      </span>
     </span>
-    <span style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 4 }}><span style={{ ...TS.body, fontSize: 18, lineHeight: "24px", color: INK.riso }}>{p.title}</span><span style={{ ...TS.body, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.76)" }}>{p.sub}</span></span>
+    <span style={{ display: "flex", flexDirection: "column", padding: "12px 4px 4px" }}>
+      <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", color: INK.riso }}>{p.title}</span>
+      <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.72)" }}>{p.sub}</span>
+    </span>
   </button>;
 }
 // The card lifted to fill the screen over a blur of the story: it flies up from where it sits, and back on close.
@@ -878,6 +900,13 @@ const HOLD_MS: Record<TransKind, number> = { dither: 620, wipe: 620, dissolve: 8
 const STORY_SCENES = FRAMES.map((f: FrameDef) => f.scene).filter((x: number, i: number, a: number[]) => a.indexOf(x) === i); // scene 6 (most touched) stays hidden: no audience data
 
 type ProtoProps = { card: CardSlotProps; fit?: "width" | "contain"; startFrame?: number; autoplay?: boolean; onFrame?: (i: number) => void; format?: string };
+function fullScreen(on: boolean) {
+  const d = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }; const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+  try {
+    if (on && !(d.fullscreenElement || d.webkitFullscreenElement)) { if (el.requestFullscreen) el.requestFullscreen().catch(() => undefined); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); }
+    else if (!on && (d.fullscreenElement || d.webkitFullscreenElement)) { if (d.exitFullscreen) d.exitFullscreen().catch(() => undefined); else if (d.webkitExitFullscreen) d.webkitExitFullscreen(); }
+  } catch (e) { /* a browser without it (iPhone Safari) just fills the window */ }
+}
 function firstFmt(asked?: string): Fmt { let f = asked || ""; if (!f) { try { f = localStorage.getItem("bw-format") || ""; } catch (e) { f = ""; } } return (FMTS as string[]).includes(f) ? f as Fmt : "vertical"; }
 function FmtIcon(p: { f: Fmt; c: string }) {
   return <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke={p.c} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
@@ -898,7 +927,7 @@ function BuilderWrappedStory(props: ProtoProps) {
   const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
     idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
     window.clearTimeout(swapT.current);
-    if (turn) { const hold = reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true);
+    if (turn) { const hold = reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true); if (eng.current) eng.current.setKo([]);
       swapT.current = window.setTimeout(() => { setShown((o: { i: number; n: number }) => ({ i: idxRef.current, n: o.n + 1 })); setLeaving(false); }, hold); }
     else { holdUntil.current = 0; setShown((o: { i: number; n: number }) => ({ i: k, n: o.n + 1 })); setLeaving(false); } };
   useEffect(() => () => window.clearTimeout(swapT.current), []);
@@ -936,8 +965,19 @@ function BuilderWrappedStory(props: ProtoProps) {
   // the clearings follow the words on screen, so they're measured when a frame mounts (after a chapter's transition)
   useEffect(() => {
     const measure = () => { const s = stage.current; if (!s || !eng.current) return; const sr = s.getBoundingClientRect(); const k = sr.width / FMT.w;
-      const rects: number[][] = []; s.querySelectorAll("[data-ko]").forEach((n: Element) => { const r = n.getBoundingClientRect(); const ty = /translateY\(([-\d.]+)px\)/.exec((n as HTMLElement).style.transform); const dy = ty ? Number(ty[1]) : 0; // a Fade that hasn't risen yet sits lower than it will
-        if (r.width > 0) rects.push([(r.left - sr.left) / k - 8, (r.top - sr.top) / k - dy - 8, r.width / k + 16, r.height / k + 16]); }); eng.current.setKo(rects); };
+      // The field turns tone-on-tone under each line of words (a chart or the card counts whole), so measure lines, not boxes.
+      // A Fade that hasn't risen yet sits lower than it will, so its translateY is taken back out.
+      const rects: number[][] = []; const rg = document.createRange();
+      const rise = (n: Element | null) => { let dy = 0; for (let a = n as HTMLElement | null; a && a !== s; a = a.parentElement) { const ty = a.style && /translateY\(([-\d.]+)px\)/.exec(a.style.transform); if (ty) dy += Number(ty[1]); } return dy; };
+      const add = (r: DOMRect, dy: number, pad: number) => { if (r.width > 1 && r.height > 1) rects.push([(r.left - sr.left) / k - pad, (r.top - sr.top) / k - dy - pad, r.width / k + 2 * pad, r.height / k + 2 * pad]); };
+      s.querySelectorAll("[data-ko]").forEach((n: Element) => {
+        if (n.parentElement && n.parentElement.closest("[data-ko]")) return;
+        if (n instanceof SVGElement || n.getAttribute("role") === "img" || (n as HTMLElement).dataset.interactive) { add(n.getBoundingClientRect(), rise(n), 8); return; }
+        const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+        for (let t = w.nextNode(); t; t = w.nextNode()) { if (!t.textContent || !t.textContent.trim()) continue; rg.selectNodeContents(t); const dy = rise(t.parentElement); for (const q of rg.getClientRects()) add(q, dy, 4); }
+        n.querySelectorAll("svg, [role=img]").forEach((g: Element) => add(g.getBoundingClientRect(), rise(g), 6));
+      });
+      eng.current.setKo(rects); };
     const ids = [60, 200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [shown.n, scale, fmt]);
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
@@ -968,7 +1008,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button data-interactive="1" aria-label={`Format: ${FMT_NAME[fmt]}. Switch to ${FMT_NAME[nextFmt]}`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setFmt(nextFmt); }}
+            <button data-interactive="1" aria-label={`Format: ${FMT_NAME[fmt]}. Switch to ${FMT_NAME[nextFmt]}`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={fmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>
