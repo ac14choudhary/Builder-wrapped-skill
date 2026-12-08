@@ -21,7 +21,18 @@ const TS: Record<string, CSSProperties> = {
   stat: { fontFamily: F_SANS, fontWeight: 300, fontSize: 64, lineHeight: "64px", letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" },
   display: { fontFamily: F_SANS, fontWeight: 300, fontSize: 96, lineHeight: "96px", letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums" },
   hero: { fontFamily: F_SANS, fontWeight: 300, fontSize: 160, lineHeight: "144px", letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums" },
+  tick: { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, lineHeight: "14px", letterSpacing: "0.08em", textTransform: "uppercase" },
 };
+// One role, one size, on every frame:
+//   hero 160     the frame's one number (fitted down only to fit the column)
+//   display 96   the frame's one name: your name, the flagship, the word of the year, your builder type (fitted)
+//   stat 64      figures in a set (the surfaces, the agents pair, the type's two stats) and a hero's unit
+//   title 40     the frame's headline, on its own or right after its number or name
+//   lead 28      quoted words (lyrics), and a prompt or an instruction (guess the hour, tilt the card)
+//   body 20      rows in a list, and the words under a figure
+//   note 16      a frame's one footnote, and a row's second line
+//   label 14     kickers, row labels and values, chart axes, buttons
+//   tick 12      words inside a drawing: the dial, the ring, the calendar, the ridgeline
 const WB = { textWrap: "balance" } as unknown as CSSProperties; const WP = { textWrap: "pretty" } as unknown as CSSProperties; // headings balance, body avoids orphans
 const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:51 PM" together
 const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
@@ -236,8 +247,8 @@ function FrameCompile(c: FrameCtx) {
         </svg>
         <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", alignItems: "center", justifyContent: "center", color: INK.paper }}>
           <span ref={mid} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
-            {prog > 0.01 ? <span style={{ ...TS.stat, fontSize: 32, lineHeight: "40px", letterSpacing: "-0.02em" }}>{Math.round(prog * 100)}%</span>
-              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "Keep" : "Press"}</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "pressing" : "to start"}</span></>}
+            {prog > 0.01 ? <span style={{ ...TS.lead, fontVariantNumeric: "tabular-nums" }}>{Math.round(prog * 100)}%</span>
+              : <><span style={{ ...TS.label, lineHeight: "20px" }}>{hint ? "Keep" : "Press"}</span><span style={{ ...TS.label, lineHeight: "20px" }}>{hint ? "pressing" : "to start"}</span></>}
           </span>
         </span>
       </button>
@@ -249,12 +260,12 @@ function FrameCompile(c: FrameCtx) {
   </Shell>;
 }
 function FrameReady(c: FrameCtx) {
-  const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 28 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.25)}px` } : {};
-  // three levels: a small label, the name, one line under it (the frame moves on by itself, so it asks for nothing)
+  const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 40 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.2)}px` } : {};
+  // three levels: a small label, the name, its headline (as on the flagship); the frame moves on by itself, so it asks for nothing
   return <Shell single justify="center" gap={16}>
     <Fade d={450} ko><Label>Build complete · 0 errors</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, ...fitStyle(nf, TS.display), color: INK.paper }}><Scramble text={`${D.name},`} d={600} /></div>
-    <Fade d={1000} ko><div style={{ ...TS.lead, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
+    <Fade d={1000} ko><div style={{ ...TS.title, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
   </Shell>;
 }
 // ---------- 1 · Glow-up
@@ -266,25 +277,33 @@ function FrameGlow(c: FrameCtx) {
     <Fade d={2400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.glow.sub}</div></Fade>
   </Shell>;
 }
-// Autumn surge: the bar chart is the one hero; the only copy is a label up top and the 825 stat pushed to the bottom.
+// The surge: a number frame like the others (kicker, the six months' total, its headline, a footnote), with the year by
+// month as its picture: under the headline on the phone, in the right column in square and full screen.
+const MONTH_FULL: Record<string, string> = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June", Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December" };
 function FrameSurge(c: FrameCtx) {
-  const max = D.surge.max, H = 392, BW = 18; const pitch = (326 - BW) / (D.months.length - 1); const S = D.surge;
-  return <><div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 400, pointerEvents: "none", background: "linear-gradient(to bottom, rgba(14,13,18,0) 0%, rgba(14,13,18,0.5) 55%, rgba(14,13,18,0.7) 100%)" }} /><Shell>
-    <Fade d={100} ko style={{ position: "relative" }}><Label>{D.unit === "contributions" ? "Contributions" : "Commits"} · by month</Label></Fade>
-    <div data-ko="1" role="img" aria-label={`${D.unit === "contributions" ? "Contributions" : "Commits"} each month; the busiest month had ${max}`} style={{ position: "relative", height: H + 8 + 16, marginTop: 24 }}> {/* positioned so it paints above the scrim */}
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: H }}>
-        {D.months.map(([m, v]: [string, number], i: number) => <MonthCol key={i} v={v} max={max} h={H} w={BW} d={300 + i * 60} hot={i === S.hot} surge={i >= S.from && i <= S.to} />)}
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, height: 16 }}>
-        {D.months.map(([m]: [string, number], i: number) => <span key={i} style={{ ...TS.label, fontSize: 14, width: BW, textAlign: "center", color: col(false, i === S.hot ? 1 : i >= S.from && i <= S.to ? 0.92 : 0.82) }}>{m}</span>)}
-      </div>
-      <Fade d={1400} style={{ position: "absolute", left: pitch * S.hot + BW / 2 - 24, width: 48, top: -2 }}><div style={{ ...TS.label, color: INK.accentSm, textAlign: "center" }}>{NUM(max)}</div></Fade>
+  const S = D.surge, two = FMT.two; const range = String(S.range).replace(/\b[A-Z][a-z]{2}\b/g, (m: string) => MONTH_FULL[m] || m);
+  const vs = /^vs (.+) before$/.exec(S.vs || ""), all = /^of (.+) all year$/.exec(S.vs || "");
+  const note = vs ? `${vs[1]} in the months before.` : all ? `Out of ${all[1]} all year.` : S.vs;
+  const chart = <SurgeChart h={two ? 392 : 256} />;
+  return <Shell solo side={two ? chart : undefined}>
+    <Fade d={100} ko><Label>{D.unit === "contributions" ? "Contributions" : "Commits"} · by month</Label></Fade>
+    <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(S.total), color: INK.paper }}><Count to={S.total} d={200} dur={1200} /></div>
+      <Fade d={1100}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>from {range}.</div></Fade></div>
+    {two ? null : chart}
+    <Fade d={1500} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{note}</div></Fade>
+  </Shell>;
+}
+function SurgeChart(p: { h: number }) { // each month's bar rises first; the busiest month's count lands on it after
+  const S = D.surge, max = S.max, H = p.h, BW = 18; const pitch = (326 - BW) / (D.months.length - 1);
+  return <div data-ko="1" role="img" aria-label={`${D.unit === "contributions" ? "Contributions" : "Commits"} each month; the busiest month had ${max}`} style={{ position: "relative", width: 326, height: H + 8 + 16 }}>
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: H }}>
+      {D.months.map(([m, v]: [string, number], i: number) => <MonthCol key={i} v={v} max={max} h={H} w={BW} d={300 + i * 60} hot={i === S.hot} surge={i >= S.from && i <= S.to} />)}
     </div>
-    <Fade d={1500} ko style={{ position: "relative", display: "flex", alignItems: "flex-end", gap: 16 }}>
-      <div style={{ ...TS.stat, color: INK.paper }}>{NUM(S.total)}</div>
-      <div style={{ paddingBottom: 6, display: "flex", flexDirection: "column", gap: 4 }}><Label color={INK.accentSm}>{S.range}</Label><Label>{S.vs}</Label></div>
-    </Fade>
-  </Shell></>;
+    <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, height: 16 }}>
+      {D.months.map(([m]: [string, number], i: number) => <span key={i} style={{ ...TS.label, width: BW, textAlign: "center", color: col(false, i === S.hot ? 1 : i >= S.from && i <= S.to ? 0.92 : 0.82) }}>{m}</span>)}
+    </div>
+    <Later d={300 + S.hot * 60 + 900} style={{ ...TS.label, position: "absolute", left: pitch * S.hot + BW / 2 - 24, width: 48, top: -2, color: INK.accentSm, textAlign: "center" }}>{NUM(max)}</Later>
+  </div>;
 }
 function MonthCol(p: { v: number; max: number; h: number; w: number; d: number; hot: boolean; surge: boolean }) {
   const on = useLater(p.d);
@@ -344,12 +363,21 @@ function FrameTop5(c: FrameCtx) {
 }
 function FrameNewRepos(c: FrameCtx) {
   return <Shell solo>
+    <Fade d={100} ko><Label>New repos</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.newRepos), color: INK.paper }}><Count to={D.newRepos} d={200} dur={1200} /></div>
       <Fade d={1200}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.newRepos === 1 ? "new thing started." : "new things started."}</div></Fade></div>
     <Fade d={1600} ko><div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div><Label>First</Label><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>{D.firstNew}</div></div>
-      <div><Label>Latest</Label><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>{D.lastNew}</div></div></div></Fade>
+      {(D.lastNew && D.lastNew !== D.firstNew ? [["First", D.firstNew], ["Latest", D.lastNew]] : [["Started", D.firstNew]]).map(([k, v]: string[]) => <RepoRow key={k} k={k} v={v} />)}
+    </div></Fade>
   </Shell>;
+}
+// a dated row, as on the tour: its label in a column of its own, the repo's name, then the date under it, quieter
+function RepoRow(p: { k: string; v: string }) {
+  const cut = p.v.lastIndexOf(", "); const name = cut > 0 ? p.v.slice(0, cut) : p.v, date = cut > 0 ? p.v.slice(cut + 2) : "";
+  return <div style={{ display: "flex", alignItems: "baseline", gap: 24, borderTop: "1px solid rgba(244,237,228,0.16)", paddingTop: 16 }}>
+    <div style={{ ...TS.label, width: 80, flex: "none", color: col(false, 0.92) }}>{p.k}</div>
+    <div style={{ minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}>{name}</div>{date ? <div style={{ ...TS.note, color: col(false, 0.88), marginTop: 4 }}>{date}</div> : null}</div>
+  </div>;
 }
 // ---------- 3 · Own words
 const LYRIC_MS = 2600;
@@ -366,7 +394,7 @@ function FrameLyrics(c: FrameCtx) {
         {D.lyrics.map(([text, meta]: [string, string], li: number) => {
           const words = text.split(" "); const cur = li === i; const past = li < i;
           return <div key={li} data-ko={cur ? "1" : undefined} style={{ height: pitch, display: "flex", flexDirection: "column", justifyContent: "center", gap: 12, opacity: cur ? 1 : 0.2, transition: `opacity 500ms ${EASE}` }}>
-            <div data-quote="1" style={{ ...TS.lead, ...(text.length > 60 ? { fontSize: 24, lineHeight: "32px" } : null), color: INK.paper, ...WP }}>{words.map((w: string, wi: number) => <span key={wi} style={{ opacity: past || (cur && wi / words.length <= k) ? 1 : 0.32, transition: "opacity 180ms linear" }}>{w}{wi < words.length - 1 ? " " : ""}</span>)}</div>
+            <div data-quote="1" style={{ ...(text.length > 60 ? TS.body : TS.lead), color: INK.paper, ...WP }}>{words.map((w: string, wi: number) => <span key={wi} style={{ opacity: past || (cur && wi / words.length <= k) ? 1 : 0.32, transition: "opacity 180ms linear" }}>{w}{wi < words.length - 1 ? " " : ""}</span>)}</div>
             <div style={{ ...TS.label, textTransform: "none", letterSpacing: "0.02em", color: cur ? INK.accentSm : col(false, 0.92) }}>{meta}</div>
           </div>; })}
       </div>
@@ -379,7 +407,7 @@ function FrameVerbs(c: FrameCtx) {
     <Fade d={100} ko><Label>First word of each commit</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your favourite verb was <span style={{ color: INK.accentLg }}>{D.verbs[0][0]}</span>.</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {D.verbs.map(([w, v]: [string, number], i: number) => <Fade key={w} d={400 + i * 140} y={16}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.lead, color: INK.paper, minWidth: 0 }}>{w}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{w}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
         <Bar v={v} max={D.verbs[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
   </Shell>;
@@ -387,8 +415,9 @@ function FrameVerbs(c: FrameCtx) {
 function FrameWord(c: FrameCtx) {
   return <Shell solo>
     <Fade d={100} ko><Label>Word of the year</Label></Fade>
-    <div data-ko="1" style={{ ...TS.stat, fontSize: 72, lineHeight: "80px", ...fitSize(D.topWord, { ...TS.stat, fontSize: 72, lineHeight: "80px" }), color: INK.paper }}><Scramble text={D.topWord} d={300} dur={1100} /></div>
-    <Fade d={1300} ko><div style={{ ...TS.lead, color: INK.paper }}><Count to={D.topWordCount} d={1300} /> commit messages mention it.</div></Fade>
+    <div data-ko="1"><div style={{ ...TS.display, ...fitSize(D.topWord, TS.display), color: INK.paper }}><Scramble text={D.topWord} d={300} dur={1100} /></div>
+      <Fade d={1300}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.topWordCount} d={1300} /> commit messages mention it.</div></Fade></div>
+    <div />
   </Shell>;
 }
 // ---------- 4 · Ship nights
@@ -398,8 +427,8 @@ function FrameTour(c: FrameCtx) {
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {D.tour.map(([d, t, title, sub]: [string, string, string, string], i: number) => <Fade key={d} d={400 + i * 180} y={16}>
         <div style={{ display: "flex", gap: 24, borderTop: "1px solid rgba(244,237,228,0.16)", paddingTop: 16 }}>
-          <div style={{ width: 80, flex: "none" }}><div style={{ ...TS.label, color: i === D.tourHead ? INK.accentSm : INK.paper }}>{d}</div><div style={{ ...TS.label, fontSize: 14, color: col(false, 0.92), marginTop: 8, whiteSpace: "nowrap" }}>{NB(t)}</div></div>
-          <div><div style={{ ...TS.body, color: INK.paper }}>{title}</div><div style={{ ...TS.body, fontSize: 16, lineHeight: "24px", color: col(false, 0.92), marginTop: 4 }}>{sub}</div></div>
+          <div style={{ width: 80, flex: "none" }}><div style={{ ...TS.label, color: i === D.tourHead ? INK.accentSm : INK.paper }}>{d}</div><div style={{ ...TS.label, color: col(false, 0.92), marginTop: 8, whiteSpace: "nowrap" }}>{NB(t)}</div></div>
+          <div><div style={{ ...TS.body, color: INK.paper }}>{title}</div><div style={{ ...TS.note, color: col(false, 0.92), marginTop: 4 }}>{sub}</div></div>
         </div></Fade>)}
     </div>
   </Shell>;
@@ -419,7 +448,7 @@ function StreakCal() { // the streak as weeks on a calendar, Monday first, each 
   const n = Math.min(D.streak.n, 140); const st = new Date(`${D.streak.fromIso}T12:00:00`); const off = isNaN(st.getTime()) ? 0 : (st.getDay() + 6) % 7;
   const cols = Math.ceil((off + n) / 7), gap = cols > 10 ? 4 : 8, cell = Math.min(30, Math.floor((326 - 28 - (cols - 1) * gap) / cols));
   return <div data-ko="1" role="img" aria-label={`${D.streak.n} days in a row, ${D.streak.from} to ${D.streak.to}`} style={{ display: "flex", gap: 12 }}>
-    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, rowGap: gap }}>{["M", "T", "W", "T", "F", "S", "S"].map((d: string, i: number) => <span key={i} style={{ ...TS.label, fontSize: 12, lineHeight: `${cell}px`, width: 16, color: col(false, 0.86) }}>{d}</span>)}</div>
+    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, rowGap: gap }}>{["M", "T", "W", "T", "F", "S", "S"].map((d: string, i: number) => <span key={i} style={{ ...TS.tick, lineHeight: `${cell}px`, width: 16, color: col(false, 0.86) }}>{d}</span>)}</div>
     <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, gridAutoFlow: "column", gridAutoColumns: `${cell}px`, gap }}>{Array.from({ length: cols * 7 }, (_: unknown, k: number) => <CalCell key={k} i={k - off} n={n} size={cell} />)}</div>
   </div>;
 }
@@ -429,14 +458,14 @@ function CalCell(p: { i: number; n: number; size: number }) { const day = p.i >=
 function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boolean; span?: number[]; ends?: string[] }) {
   const S = 326, C = S / 2, r0 = 80, L = 64; const on = useLater(500);
   const pt = (h: number, r: number) => { const a = (h / 24) * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
-  const max = p.bars ? Math.max(1, ...p.bars) : 1; const T = { fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.06em" };
+  const max = p.bars ? Math.max(1, ...p.bars) : 1; const T = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
   let arc: ReactNode = null;
   if (p.span) { const [f, l] = p.span, R = r0 + 36, [x1, y1] = pt(f, R), [x2, y2] = pt(l, R), big = ((l - f + 24) % 24) > 12 ? 1 : 0;
     arc = <g><path d={`M${x1.toFixed(1)} ${y1.toFixed(1)}A${R} ${R} 0 ${big} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}`} fill="none" stroke={INK.ember} strokeWidth={10} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 1000ms ${EASE}` }} />
-      {[f, l].map((h: number, i: number) => { const [x, y] = pt(h, R + 22); return <text key={i} x={x} y={y + 4} textAnchor={x >= C ? "start" : "end"} style={{ ...T, fontSize: 11, fill: INK.paper, opacity: on ? 1 : 0, transition: `opacity 400ms ${i ? 700 : 0}ms` }}>{(p.ends || [])[i]}</text>; })}</g>; }
+      {[f, l].map((h: number, i: number) => { const [x, y] = pt(h, R + 22); return <text key={i} x={x} y={y + 4} textAnchor={x >= C ? "start" : "end"} style={{ ...T, fill: INK.paper, opacity: on ? 1 : 0, transition: `opacity 400ms ${i ? 700 : 0}ms` }}>{(p.ends || [])[i]}</text>; })}</g>; }
   return <svg data-ko="1" role="img" aria-label={p.label} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible" }}>
     {Array.from({ length: 24 }, (_: unknown, h: number) => { const [x1, y1] = pt(h, r0 - (h % 6 ? 7 : 12)), [x2, y2] = pt(h, r0 - 2); return <line key={`t${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(244,237,228,0.44)" strokeWidth={h % 6 ? 1 : 1.5} />; })}
-    {[0, 6, 12, 18].map((h: number) => { const [x, y] = pt(h, r0 - 26); return <text key={`l${h}`} x={x} y={y + 4} textAnchor="middle" style={{ ...T, fill: "rgba(244,237,228,0.86)" }}>{["12 AM", "6 AM", "12 PM", "6 PM"][h / 6]}</text>; })}
+    {[0, 6, 12, 18].map((h: number) => { const [x, y] = pt(h, r0 - 30); return <text key={`l${h}`} x={x} y={y + 4} textAnchor="middle" style={{ ...T, fill: "rgba(244,237,228,0.86)" }}>{["12 AM", "6 AM", "12 PM", "6 PM"][h / 6]}</text>; })}
     {p.bars ? p.bars.map((v: number, h: number) => { const len = Math.max(2, (v / max) * L), [x1, y1] = pt(h + 0.5, r0 + 8), [x2, y2] = pt(h + 0.5, r0 + 8 + len);
       return <line key={`b${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.hot && p.hot(h) ? INK.ember : "rgba(244,237,228,0.72)"} strokeWidth={9} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 700ms ${EASE} ${h * 30}ms` }} />; }) : null}
     {arc}
@@ -525,14 +554,14 @@ function FrameRidge(c: FrameCtx) {
   const path = (vals: number[], base: number) => { const pts = vals.map((v: number, i: number) => [72 + (i / NM) * (W - 72), base - Math.sqrt(v / RMAX) * amp]);
     let d = `M ${pts[0][0]} ${base} L ${pts[0][0]} ${pts[0][1]}`; for (let i = 1; i < pts.length; i++) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; const mx = (x0 + x1) / 2; d += ` C ${mx} ${y0} ${mx} ${y1} ${x1} ${y1}`; } return d + ` L ${pts[pts.length - 1][0]} ${base} Z`; };
   return <Shell>
-    <Fade d={100} ko><Label>Languages · by month</Label><div style={{ ...TS.lead, color: INK.paper, marginTop: 16 }}>{D.ridgeLine}</div></Fade>
+    <Fade d={100} ko><Label>Languages · by month</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.ridgeLine}</div></Fade>
     <svg data-ko="1" role="img" aria-label={`Commits each month in ${keys.join(", ")}`} width={W} height={keys.length * rowH + 40} viewBox={`0 0 ${W} ${keys.length * rowH + 40}`} style={{ overflow: "visible" }}>
       {keys.map((k: string, ri: number) => { const base = 24 + (ri + 1) * rowH; const hot = k === keys[0];
         return <g key={k} style={{ opacity: on ? 1 : 0, transform: on ? "none" : "translateY(12px)", transition: `opacity 600ms ${EASE} ${ri * 140}ms, transform 700ms ${EASE} ${ri * 140}ms` }}>
           <path d={path(D.langMonths[k], base)} fill={hot ? "rgba(255,107,61,0.88)" : "rgba(244,237,228,0.16)"} stroke={hot ? INK.ember : "rgba(244,237,228,0.82)"} strokeWidth={1.5} />
-          <text x={0} y={base - 6} fill={hot ? INK.accentSm : "rgba(244,237,228,0.92)"} style={{ font: `500 13px ${F_MONO}`, letterSpacing: "0.08em" }}>{(SHORT_LANG[k] || k).toUpperCase()}</text>
+          <text x={0} y={base - 6} fill={hot ? INK.accentSm : "rgba(244,237,228,0.92)"} style={{ font: `500 12px ${F_MONO}`, letterSpacing: "0.08em" }}>{(SHORT_LANG[k] || k).toUpperCase()}</text>
         </g>; })}
-      {mlab.map((m: string, i: number) => i % 3 !== 0 ? null : <text key={i} x={72 + (i / NM) * (W - 72)} y={keys.length * rowH + 40} textAnchor={i === NM ? "end" : "middle"} fill="rgba(244,237,228,0.92)" style={{ font: `500 13px ${F_MONO}` }}>{m}</text>)}
+      {mlab.map((m: string, i: number) => i % 3 !== 0 ? null : <text key={i} x={72 + (i / NM) * (W - 72)} y={keys.length * rowH + 40} textAnchor={i === NM ? "end" : "middle"} fill="rgba(244,237,228,0.92)" style={{ font: `500 12px ${F_MONO}`, letterSpacing: "0.08em" }}>{m}</text>)}
     </svg>
     <Fade d={1100} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.ridgeSub}</div></Fade>
   </Shell>;
@@ -541,8 +570,8 @@ function FrameAgents(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>Who wrote the commits</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.agentsTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 40 }}>
-      <div><div style={{ ...TS.display, color: INK.paper }}><Count to={D.commits} d={300} /></div><div style={{ ...TS.lead, color: INK.paper, marginTop: 8 }}>by you</div><div style={{ marginTop: 16 }}><Bar v={D.commits} max={D.commits + D.agents} color="rgba(244,237,228,0.88)" d={500} track="rgba(244,237,228,0.1)" /></div></div>
-      <div><div style={{ ...TS.display, color: INK.accentLg }}><Count to={D.withAgents} d={700} /></div><div style={{ ...TS.lead, color: INK.paper, marginTop: 8 }}>with coding agents</div><div style={{ marginTop: 16 }}><Bar v={D.withAgents} max={D.commits + D.agents} color={INK.ember} d={900} track="rgba(244,237,228,0.1)" /></div></div>
+      <div><div style={{ ...TS.stat, color: INK.paper }}><Count to={D.commits} d={300} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>by you</div><div style={{ marginTop: 16 }}><Bar v={D.commits} max={D.commits + D.agents} color="rgba(244,237,228,0.88)" d={500} track="rgba(244,237,228,0.1)" /></div></div>
+      <div><div style={{ ...TS.stat, color: INK.accentLg }}><Count to={D.withAgents} d={700} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>with coding agents</div><div style={{ marginTop: 16 }}><Bar v={D.withAgents} max={D.commits + D.agents} color={INK.ember} d={900} track="rgba(244,237,228,0.1)" /></div></div>
     </div>
     <Fade d={1400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.agentsSub}</div></Fade>
   </Shell>;
@@ -566,7 +595,7 @@ function HarnessRing(p: { tools: Tool[]; size: number; pct: number[] }) {
   for (let k = 0; k < 24 && mids.length > 1; k++) for (let i = 0; i < mids.length; i++) { const j = (i + 1) % mids.length; let d = mids[j] - mids[i]; if (j === 0) d += 1; if (d < sep) { const push = (sep - d) / 2; mids[i] -= push; mids[j] += push; } } // keep chips from touching
   const path = (a0: number, a1: number) => { const cap = sw / 2 / (2 * Math.PI * R); let s0 = a0 + gap / 2 + cap, s1 = a1 - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + a1) / 2;
     if (s1 - s0 > 0.999) s1 = s0 + 0.999; const [x0, y0] = at(s0, R), [x1, y1] = at(s1, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${s1 - s0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
-  const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" };
+  const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
   return <svg data-ko="1" role="img" aria-label={`Share of the days each AI tool was used: ${p.tools.map((t: Tool, i: number) => `${t.name} ${p.pct[i]}%`).join(", ")}`} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible", alignSelf: "center" }}>
     <circle cx={C} cy={C} r={R} fill="none" stroke="rgba(244,237,228,0.08)" strokeWidth={sw} />
     {segs.map((g: { a0: number; a1: number }, i: number) => { const d0 = T * inv(g.a0), d1 = T * inv(g.a1);
@@ -598,7 +627,7 @@ function FrameTools(c: FrameCtx) {
 function FrameArchetype(c: FrameCtx) {
   return <Shell solo sideLast>
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
-    <div data-ko="1" style={{ ...TS.display, fontSize: 64, lineHeight: "72px", ...fitAll(D.archetype, { ...TS.display, fontSize: 64, lineHeight: "72px" }, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
+    <div data-ko="1" style={{ ...TS.display, ...fitAll(D.archetype, TS.display, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
     <Fade d={1700} ko><div style={{ display: "grid", gridTemplateColumns: "minmax(120px, max-content) 1fr", columnGap: 16, rowGap: 24, alignItems: "baseline" }}>
       {[D.archetypeStats[1], D.archetypeStats[0]].map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span>])}
     </div></Fade>
@@ -902,7 +931,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     <div ref={panel} style={{ position: "absolute", ...(two ? { left: "50%", top: "50%", width: 528 } : { left: 12, right: 12, bottom: 12 }), boxSizing: "border-box", padding: two ? 32 : 24, borderRadius: two ? 32 : 28, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: `${two ? "translate(-50%, -50%) " : ""}translateY(${on || p.reduced ? 0 : 24}px)`, opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div id="bw-share-title" style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 24, lineHeight: "32px", letterSpacing: "-0.01em", color: INK.riso }}>{`${verb} your Wrapped`}</div>
+          <div id="bw-share-title" style={{ ...TS.lead, color: INK.riso }}>{`${verb} your Wrapped`}</div>
           <div style={{ ...TS.note, textWrap: "balance", marginTop: 4, color: "rgba(26,26,31,0.72)" }}>{share ? "Pick one, then where it goes. It carries the link to make your own." : "Each image carries the link to make your own."}</div>
         </div>
         <IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginTop: -4, marginRight: -8 }} />
@@ -925,7 +954,7 @@ function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: stri
     <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.13) 1px, transparent 1.3px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
       <span style={{ display: "flex", flexDirection: "column", gap: 6, width: iw, transform: lit ? "translateY(-3px)" : "none", transition: `transform 220ms ${EASE}` }}>
         <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 14, color: `rgba(26,26,31,${lit ? 1 : 0.68})`, transition: "color 160ms" }}>
-          <span style={{ fontFamily: F_MONO, fontWeight: 500, fontSize: 10, lineHeight: "12px", letterSpacing: "0.08em", color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span>{radio ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{on ? <Icon d="check" size={12} /> : null}</span> : <Icon d={p.icon} size={14} />}
+          <span style={{ ...TS.tick, color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span>{radio ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{on ? <Icon d="check" size={12} /> : null}</span> : <Icon d={p.icon} size={14} />}
         </span>
         {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ display: "block", width: iw, height: ih, borderRadius: 4, boxShadow: `0 0 0 1px rgba(26,26,31,0.08), 0 ${lit ? 10 : 6}px ${lit ? 24 : 16}px rgba(26,26,31,${lit ? 0.24 : 0.16})`, transition: `box-shadow 220ms ${EASE}` }} />
           : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: iw, height: ih, boxSizing: "border-box", borderRadius: 4, border: "1px dashed rgba(26,26,31,0.3)", fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(26,26,31,0.68)" }}>Painting</span>}
@@ -976,7 +1005,7 @@ function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; on
     <div ref={box} style={{ position: "relative", transformOrigin: from.o, transform: fly ? from.t : "none", opacity: ph === 0 || (p.reduced && !open) ? 0 : 1, transition: ph >= 2 ? `transform ${ph === 3 ? 360 : 520}ms ${EASE}, opacity 200ms linear` : "none" }}>
       <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" />
     </div>
-    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, fontSize: 13, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{`${p.card.views.length > 2 ? "Tilt for three views" : "Tilt for two views"} · tap to flip`}</div>
+    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{`${p.card.views.length > 2 ? "Tilt for three views" : "Tilt for two views"} · tap to flip`}</div>
     <button ref={closeBtn} aria-label="Close" onClick={shut} style={{ all: "unset", position: "absolute", top: 20, right: 20, width: 48, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.paper, background: "rgba(244,237,228,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.28)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}><Icon d="close" size={18} /></button>
   </div>;
 }
@@ -984,7 +1013,7 @@ function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; on
 // Brand mark in the chrome (replaces the handle): a 3x3 Bayer-dot glyph plus the year.
 function BrandMark(p: { light: boolean }) {
   const order = [0, 5, 2, 7, 4, 1, 3, 8, 6]; const c = p.light ? "26,26,31" : "244,237,228";
-  return <span style={{ display: "inline-flex", alignItems: "center", gap: 8, ...TS.label, fontSize: 14, color: col(p.light, 0.92) }}>
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 8, ...TS.label, color: col(p.light, 0.92) }}>
     <svg width={11} height={11} viewBox="0 0 11 11" aria-hidden="true">{order.map((o: number, k: number) => <rect key={k} x={(k % 3) * 4} y={Math.floor(k / 3) * 4} width={3} height={3} fill={o === 4 ? INK.ember : `rgba(${c},${0.35 + o * 0.08})`} />)}</svg>{D.year}</span>;
 }
 // ---------- the story
