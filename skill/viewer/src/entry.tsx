@@ -17,7 +17,7 @@ async function paintCard(): Promise<CardSlotProps> {
     contributions: D.contributions, prev: D.prev, peakHour: D.peakHour, hours: D.hours, streak: D.streak.n, surfaces: D.surfaces.slice(0, 5),
     flagship: { name: D.flagship.name, share: D.flagship.share / 100 }, languages: tot ? D.langs.slice(0, 5) : [["None", 1]],
     title: `The ${D.archetype.join(" ")}`, footer: `${D.window} · this computer`, serialText: `No. ${card.serial}`,
-    why: [`Why this card: ${D.archetypeStats[0].join(" ")},`, `and ${D.archetypeStats[1].join(" ")}.`],
+    why: [`Why this card: ${D.archetypeStats[1].join(" ")},`, `and ${D.archetypeStats[0].join(" ")}.`], // in the name's order: when, then what
   });
   return { front: faces[0], views: faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG };
 }

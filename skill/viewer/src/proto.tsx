@@ -585,18 +585,19 @@ function FrameTools(c: FrameCtx) {
   const title = <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.aiTitle}</div></Fade>;
   return FMT.two ? <Shell solo side={ring}>{title}{legend}</Shell> : <Shell>{title}{ring}{legend}</Shell>;
 }
-// ---------- 8 · Archetype
+// ---------- 8 · Archetype: the second-last frame names the type, one name in two halves (when you build, then what you
+// build), each half with the number behind it in the same order
 function FrameArchetype(c: FrameCtx) {
   return <Shell solo sideLast>
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
-    <div data-ko="1" style={{ ...TS.display, fontSize: 64, lineHeight: "72px", ...fitAll(D.archetype, { ...TS.display, fontSize: 64, lineHeight: "72px" }, { wrap: 1 }), color: INK.paper }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div style={{ color: INK.amber }}><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
+    <div data-ko="1" style={{ ...TS.display, fontSize: 64, lineHeight: "72px", ...fitAll(D.archetype, { ...TS.display, fontSize: 64, lineHeight: "72px" }, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
     <Fade d={1700} ko><div style={{ display: "grid", gridTemplateColumns: "minmax(120px, max-content) 1fr", columnGap: 16, rowGap: 24, alignItems: "baseline" }}>
-      {D.archetypeStats.map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span>])}
+      {[D.archetypeStats[1], D.archetypeStats[0]].map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span>])}
     </div></Fade>
   </Shell>;
 }
-// Card slot: the character card, painted from your data when the page opens. Scene 8 shows the front;
-// scene 9 is lenticular: tilt (or the idle float) steps through 3 views, tap flips to the back. Swap files there to update the art.
+// Card slot: the character card, painted from your data when the page opens. It appears once, on the last frame:
+// lenticular, so tilt (or the idle float) steps through its views, and a tap flips it to the back.
 const CARD_ALT = `${BWD.card.xp} XP. ${BWD.card.moves.map((m: { name: string; text: string; value: string }) => `${m.name}: ${m.text}, ${m.value}`).join(". ")}. Weakness: ${BWD.card.weakness.join(", ")}.`;
 const CARD_DESC = `${D.archetype.join(" ")} card. ${CARD_ALT}`;
 const VIEW_NAMES = (n: number) => (n > 2 ? ["idle", "morph", "stats"] : ["idle", "stats"]);
@@ -637,13 +638,6 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
     </div>
     {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} />)}</div> : null}
   </div>;
-}
-function FrameCardReveal(c: FrameCtx) {
-  return <Shell justify="space-between" center>
-    <Fade d={100} ko><Label>{`Your card · ${D.year} edition`}</Label><div style={{ ...TS.lead, color: INK.paper, marginTop: 16 }}>{D.cardTitle}</div></Fade>
-    <Fade d={500} y={48} style={{ alignSelf: "center" }}><CardSlot card={c.card} w={FMT.two ? 300 : 256} light={false} /></Fade>
-    <Fade d={1000} ko><Label>Tilt it · tap to keep going</Label></Fade>
-  </Shell>;
 }
 // ---------- 9 · Card (expand / share / save / replay)
 // The card is the keepsake, so the frame ends on actions. Share and Save each offer the card alone or the whole Wrapped
@@ -1014,7 +1008,6 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 7, name: "You and agents", dur: 6000, render: (c: FrameCtx) => <FrameAgents {...c} /> },
   { scene: 7, name: "Your AI tools", dur: 6000, when: D.aiTools.length > 0, render: (c: FrameCtx) => <FrameTools {...c} /> },
   { scene: 8, name: "Builder type", dur: 6500, render: (c: FrameCtx) => <FrameArchetype {...c} /> },
-  { scene: 8, name: "Card reveal", dur: 7000, render: (c: FrameCtx) => <FrameCardReveal {...c} /> },
   { scene: 9, name: "Card", dur: 0, render: (c: FrameCtx) => <FrameCard {...c} /> },
 ];
 const FRAMES: FrameDef[] = ALL_FRAMES.filter((f: FrameOpt) => f.when !== false);

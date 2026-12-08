@@ -8,10 +8,10 @@
   const W = 720, H = 1008, M = 48, INK = "#1A1A1F", PAPER = "#F4EFE6", EMBER = "#F25C2A", TEAL = "#1F5F7A", BUTTER = "#F3C74D";
   const F = { sans: '"Instrument Sans", sans-serif', serif: '"Instrument Serif", Georgia, serif', mono: '"JetBrains Mono", monospace' };
   const TYPES = {
-    weekend: { label: "WEEKENDER", frame: EMBER, base: EMBER, blobs: [[TEAL, .1, .98, 640, 1], [TEAL, 1, .6, 420, .85], [BUTTER, .85, .04, 380, .8], [EMBER, .3, .55, 360, .7]] },
-    midnight: { label: "NIGHT OWL", frame: TEAL, base: TEAL, blobs: [["#3D5588", .95, .92, 660, 1], ["#16303D", .05, .78, 520, .9], [BUTTER, .55, .6, 360, .55], ["#3D5588", .6, .08, 340, .8], ["#16303D", .1, .05, 320, .7], ["#16303D", .55, 0, 520, .8]] },
-    sunrise: { label: "EARLY BIRD", frame: BUTTER, base: "#FFB511", blobs: [["#E0483C", .08, .95, 660, 1], ["#E0483C", 1, .55, 380, .8], [PAPER, .6, .02, 360, .5], ["#FF8F1F", .45, .5, 320, .6]] },
-    steady: { label: "METRONOME", frame: "#2E9D6A", base: "#00A95C", blobs: [[TEAL, .95, .92, 640, 1], [TEAL, .02, .7, 380, .7], [BUTTER, .15, .04, 340, .6], ["#00A95C", .5, .5, 300, .7]] },
+    weekend: { label: "WEEKEND", frame: EMBER, base: EMBER, blobs: [[TEAL, .1, .98, 640, 1], [TEAL, 1, .6, 420, .85], [BUTTER, .85, .04, 380, .8], [EMBER, .3, .55, 360, .7]] },
+    midnight: { label: "MIDNIGHT", frame: TEAL, base: TEAL, blobs: [["#3D5588", .95, .92, 660, 1], ["#16303D", .05, .78, 520, .9], [BUTTER, .55, .6, 360, .55], ["#3D5588", .6, .08, 340, .8], ["#16303D", .1, .05, 320, .7], ["#16303D", .55, 0, 520, .8]] },
+    sunrise: { label: "SUNRISE", frame: BUTTER, base: "#FFB511", blobs: [["#E0483C", .08, .95, 660, 1], ["#E0483C", 1, .55, 380, .8], [PAPER, .6, .02, 360, .5], ["#FF8F1F", .45, .5, 320, .6]] },
+    steady: { label: "STEADY", frame: "#2E9D6A", base: "#00A95C", blobs: [[TEAL, .95, .92, 640, 1], [TEAL, .02, .7, 380, .7], [BUTTER, .15, .04, 340, .6], ["#00A95C", .5, .5, 300, .7]] },
   };
   const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
   const lum = (r, g2, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g2) + 0.0722 * f(b); };

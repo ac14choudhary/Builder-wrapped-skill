@@ -4,7 +4,9 @@ import { MONTHS, DAYS, shortDate, longDate, clock, addDays, monthKeys, word, Wor
 export const ROLES = ["shapeshifter", "sparkplug", "captain", "architect", "perfectionist", "maestro", "headliner", "tagteam"];
 export const RHYTHMS = ["weekend", "midnight", "sunrise", "steady"];
 const ROLE_NAME = { shapeshifter: "Shapeshifter", sparkplug: "Sparkplug", captain: "Captain", architect: "Architect", perfectionist: "Perfectionist", maestro: "Maestro", headliner: "Headliner", tagteam: "Tag Team" };
-const RHYTHM_NAME = { weekend: "Weekender", midnight: "Night Owl", sunrise: "Early Bird", steady: "Metronome" };
+// The type is one name in two halves: when you build (the rhythm) modifies what you build (the role), so the rhythm
+// is an adjective ("Weekend Shapeshifter"); as nouns ("Weekender Shapeshifter") it read as two types side by side.
+const RHYTHM_NAME = { weekend: "Weekend", midnight: "Midnight", sunrise: "Sunrise", steady: "Steady" };
 export const ART = { shapeshifter: ["kit-1-shapeshifter.jpg", "kit-1b-shapeshifter-morph.jpg"], sparkplug: ["kit-2-sparkplug.jpg"], captain: ["kit-3-captain.jpg"], architect: ["kit-4-architect.jpg"], perfectionist: ["kit-5-perfectionist.jpg"], maestro: ["kit-6-maestro.jpg"], headliner: ["kit-7-headliner.jpg"], tagteam: ["kit-8-tagteam.jpg"] };
 const FLAVOR = {
   shapeshifter: "Same idea, every screen: a site by Saturday, an app by Sunday night.",

@@ -37,7 +37,7 @@ Claude Code: `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-
 | Claude Code, Codex, Cursor, Copilot, Gemini CLI | when you used them: timestamps, session counts, folder and model names | prompts, replies, file contents |
 | GitHub, only if you say yes | your public contribution calendar, or exact counts after you sign in | your code; sign-in asks only for `read:user` |
 
-The story has about 24 frames: your year's total against the years before, the month it took off, where your work runs, your flagship and new repos, lines from your own commits, the dates of your tour, your busiest day, longest streak and late nights, the hour you ship, your languages, the agents and AI tools you built with, and your builder type. It ends on a card: eight roles (Shapeshifter, Sparkplug, Captain, Architect, Perfectionist, Maestro, Headliner, Tag Team) in four rhythms (Weekender, Night Owl, Early Bird, Metronome), with Kit the fox on the front and your stats on the back.
+The story has about 23 frames: your year's total against the years before, the month it took off, where your work runs, your flagship and new repos, lines from your own commits, the dates of your tour, your busiest day, longest streak and late nights, the hour you ship, your languages, the agents and AI tools you built with, and your builder type. It ends on a card: eight roles (Shapeshifter, Sparkplug, Captain, Architect, Perfectionist, Maestro, Headliner, Tag Team) in four rhythms (Weekender, Night Owl, Early Bird, Metronome), with Kit the fox on the front and your stats on the back.
 
 ## Accessibility
 
