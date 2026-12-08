@@ -1005,7 +1005,7 @@ function BuilderWrappedStory(props: ProtoProps) {
               {FRAMES.map((x: FrameDef, i: number) => x.scene !== s ? null : <div key={i} style={{ flex: 1, minWidth: 0, height: 4, borderRadius: 2, background: tint(s, light, light ? 0.22 : 0.3), overflow: "hidden" }}><div ref={(el: HTMLDivElement | null) => { fills.current[i] = el; }} style={{ height: 4, width: "0%", background: tint(s, light, 1) }} /></div>)}
             </div>; })}
         </div>
-        <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16 }}>
             <button data-interactive="1" aria-label={`Format: ${FMT_NAME[fmt]}. Switch to ${FMT_NAME[nextFmt]}`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); }}
