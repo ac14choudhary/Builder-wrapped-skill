@@ -870,6 +870,11 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 9, name: "Card", dur: 0, render: (c: FrameCtx) => <FrameCard {...c} /> },
 ];
 const FRAMES: FrameDef[] = ALL_FRAMES.filter((f: FrameOpt) => f.when !== false);
+// A new chapter's transition plays before its frame shows: the old words fade out at once, the field turns over
+// (1.1 s in engine.ts), and the next frame mounts HOLD_MS in, so its words rise in as the turn finishes. Its clock and
+// its progress bar start then too. Frames inside one chapter swap at once, as before. The grain dissolve (into Own words
+// and How you built) clears at random rather than as a sweep, so it holds longer before the words come in.
+const HOLD_MS: Record<TransKind, number> = { dither: 620, wipe: 620, dissolve: 800 }; const HOLD_REDUCED_MS = 200;
 const STORY_SCENES = FRAMES.map((f: FrameDef) => f.scene).filter((x: number, i: number, a: number[]) => a.indexOf(x) === i); // scene 6 (most touched) stays hidden: no audience data
 
 type ProtoProps = { card: CardSlotProps; fit?: "width" | "contain"; startFrame?: number; autoplay?: boolean; onFrame?: (i: number) => void; format?: string };
@@ -881,6 +886,7 @@ function FmtIcon(p: { f: Fmt; c: string }) {
 function BuilderWrappedStory(props: ProtoProps) {
   useFonts(); const reduced = useReduced();
   const [idx, setIdx] = useState(props.startFrame || 0); const [nonce, setNonce] = useState(0);
+  const [shown, setShown] = useState({ i: props.startFrame || 0, n: 0 }); const [leaving, setLeaving] = useState(false); const swapT = useRef(0); const holdUntil = useRef(0); // the frame on screen, which waits for a chapter's transition
   const [scale, setScale] = useState(1);
   const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
   Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524));
@@ -889,7 +895,13 @@ function BuilderWrappedStory(props: ProtoProps) {
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
   const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, full screen
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
-  const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k); };
+  const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
+    idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
+    window.clearTimeout(swapT.current);
+    if (turn) { const hold = reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true);
+      swapT.current = window.setTimeout(() => { setShown((o: { i: number; n: number }) => ({ i: idxRef.current, n: o.n + 1 })); setLeaving(false); }, hold); }
+    else { holdUntil.current = 0; setShown((o: { i: number; n: number }) => ({ i: k, n: o.n + 1 })); setLeaving(false); } };
+  useEffect(() => () => window.clearTimeout(swapT.current), []);
   const toggle = () => { userPausedRef.current = !userPausedRef.current; setUserPaused(userPausedRef.current); };
   const api = useRef({ go, toggle });
   api.current.go = go; api.current.toggle = toggle;
@@ -910,7 +922,7 @@ function BuilderWrappedStory(props: ProtoProps) {
       if (!reduced) { if (t - lastDraw >= beat - 0.004) { const c0 = performance.now(); e.frame(t); cost = cost * 0.9 + (performance.now() - c0) * 0.1; beat = cost > 8 ? 1 / 30 : cost < 5 ? 1 / 60 : beat; lastDraw = t; } }
       else if (t - lastDraw > 0.5) { e.frame(t * 0.02); lastDraw = t; }
       if (fx) fx.frame(t);
-      const f = FRAMES[idxRef.current]; const can = props.autoplay !== false && !paused.current && !userPausedRef.current && f.dur > 0 && (!f.wait || unlocked.current);
+      const f = FRAMES[idxRef.current]; const can = props.autoplay !== false && !paused.current && !userPausedRef.current && f.dur > 0 && (!f.wait || unlocked.current) && performance.now() >= holdUntil.current;
       if (can) elapsed.current += dt * 1000;
       const fp = f.dur > 0 ? Math.min(1, elapsed.current / f.dur) : (f.wait && !unlocked.current ? 0 : 1);
       fills.current.forEach((el: HTMLDivElement | null, i: number) => { if (!el) return; const v = i < idxRef.current ? 1 : i > idxRef.current ? 0 : fp; el.style.width = `${v * 100}%`; });
@@ -920,11 +932,13 @@ function BuilderWrappedStory(props: ProtoProps) {
     const ro = new ResizeObserver(() => { e.size(); if (fx) fx.size(); }); ro.observe(c);
     return () => { cancelAnimationFrame(raf); ro.disconnect(); }; }, [reduced]);
   // scene change: transition + knock-out rects for the overlay
-  useEffect(() => { const e = eng.current; if (e) { e.setScene(FRAMES[idx].scene, SCENE_TRANS[FRAMES[idx].scene]); if (idx === 0) { e.setOv(0.12, 0.5, true); if (fxr.current) fxr.current.reset(); } }
+  useEffect(() => { const e = eng.current; if (e) { e.setScene(FRAMES[idx].scene, SCENE_TRANS[FRAMES[idx].scene]); if (idx === 0) { e.setOv(0.12, 0.5, true); if (fxr.current) fxr.current.reset(); } } }, [idx]);
+  // the clearings follow the words on screen, so they're measured when a frame mounts (after a chapter's transition)
+  useEffect(() => {
     const measure = () => { const s = stage.current; if (!s || !eng.current) return; const sr = s.getBoundingClientRect(); const k = sr.width / FMT.w;
       const rects: number[][] = []; s.querySelectorAll("[data-ko]").forEach((n: Element) => { const r = n.getBoundingClientRect(); const ty = /translateY\(([-\d.]+)px\)/.exec((n as HTMLElement).style.transform); const dy = ty ? Number(ty[1]) : 0; // a Fade that hasn't risen yet sits lower than it will
         if (r.width > 0) rects.push([(r.left - sr.left) / k - 8, (r.top - sr.top) / k - dy - 8, r.width / k + 16, r.height / k + 16]); }); eng.current.setKo(rects); };
-    const ids = [200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [idx, scale, fmt]);
+    const ids = [60, 200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [shown.n, scale, fmt]);
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
   const isInteractive = (t: EventTarget | null) => { let n = t as HTMLElement | null; while (n && n !== stage.current) { if (n.dataset && n.dataset.interactive) return true; n = n.parentElement; } return false; };
@@ -961,7 +975,7 @@ function BuilderWrappedStory(props: ProtoProps) {
               <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">{userPaused ? <path d="M3 1.5 L10.5 6 L3 10.5 Z" fill={col(light, 0.92)} /> : <><rect x={2} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /><rect x={7} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /></>}</svg>
             </button></span>
         </div>
-        <div key={`${nonce}-${fmt}`} style={{ position: "absolute", inset: 0 }}>{f.render(ctx)}</div>
+        <div key={`${shown.n}-${fmt}`} style={{ position: "absolute", inset: 0, opacity: leaving ? 0 : 1, transition: leaving ? `opacity ${reduced ? 120 : 260}ms linear` : "none" }}>{FRAMES[shown.i].render(ctx)}</div>
         <div aria-live="polite" style={SR}>{`${idx + 1} of ${FRAMES.length}. ${SCENE_NAME[f.scene]}: ${f.name}${userPaused ? ". Paused" : ""}`}</div>
       </div>
     </div>
