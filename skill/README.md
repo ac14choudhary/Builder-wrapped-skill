@@ -1,18 +1,36 @@
 # Builder Wrapped
 
-Your year of building as a story and a collectible card, made from what's already on your computer: your git repos, your project files, and the logs your AI coding tools keep. Nothing is uploaded. There's no account and no server; you get a page that opens from disk.
+Your year of building as a short story and a card to keep. It's made on your own computer from what's already there: your git history, your project files and the logs your AI coding tools keep. Nothing is uploaded. There's no account and no server; you get a page that opens from disk.
 
-## Make yours: paste one prompt
+![Four frames of a Builder Wrapped: press to start, the hours you build, the AI tools you used, and your card](skill/media/story.jpg)
 
-In Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI or any coding agent, paste:
+<sub>Shown with example data.</sub>
+
+## What you'll see
+
+- **Your year as a story** of about two dozen frames: your year in numbers, the projects that carried it, when you build, the languages and AI tools you build with, and the kind of builder it all adds up to.
+- **A card** with your builder type and Kit the fox on the front, and your stats on the back.
+- **Images to share.** Save or share the card alone, or your whole year on one page.
+
+Watch it vertical, square or full screen. It works with a keyboard, a screen reader and reduced motion.
+
+![One frame full screen: a year's commits against the years before](skill/media/full-screen.jpg)
+
+## Make yours
+
+In Claude Code, Codex, GitHub Copilot, Cursor, Gemini CLI or any coding agent on your own computer, paste:
 
 ```text
 Clone https://github.com/ac14choudhary/Builder-wrapped-skill and follow skill/SKILL.md in it to make my Builder Wrapped.
 ```
 
-Use an agent on your own computer (in a terminal, your editor or the desktop app), not a cloud session: your Wrapped is made from what's on your machine. The agent checks that first, then tells you its plan (what it reads, the one GitHub request, the year, how repo names show) and waits for your go: say go, or tell it what to change. It runs the scan, writes the story's words from your own commit messages (six lyrics, the tour's titles, the card's line) and opens the result, with those words listed for you to review or change. It's light on your plan: the agent works from a short brief, a few thousand tokens, not your raw data. In a cloud session it stops before reading anything and tells you how to run it on your computer.
+1. **Review the plan.** Before it reads anything, the agent tells you what it will read, the year it covers and how repo names will show, then waits for your go. Say go, or tell it what to change.
+2. **It scans.** One local script reads metadata only (see below). The agent then writes a few lines for your story from your own commit messages.
+3. **Review the result.** Your Wrapped opens in the browser. The agent lists the lines it wrote and the repo names that show, so you can change words or hide names before you share anything.
 
-## Or run it yourself
+The agent works from a short brief of a few thousand tokens, not your raw data, so it's light on your plan. Use it on your own computer, not in a cloud session: in a cloud session it stops before reading anything and tells you how to run it locally.
+
+### Or run it yourself
 
 ```bash
 git clone https://github.com/ac14choudhary/Builder-wrapped-skill
@@ -22,11 +40,9 @@ git clone https://github.com/ac14choudhary/Builder-wrapped-skill
 node Builder-wrapped-skill/skill/bin/builder-wrapped.mjs
 ```
 
-Node 18 or newer, nothing to install. Add `--github off` to stay fully offline, `--roots ~/code` to look only in some folders, `--year 2026` for a calendar year, and `--help` for the rest.
+You need Node 18 or newer, and there's nothing to install. Add `--github off` to stay fully offline, `--roots ~/code` to look only in some folders, `--year 2026` for a calendar year, and `--help` for the rest.
 
-## Keep it as a skill
-
-Claude Code: `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-wrapped`, then ask for your Builder Wrapped in any session. Inside this repo, Claude Code, Codex and Copilot find it on their own (`.claude/skills`, `.agents/skills`, `.github/skills`).
+To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-wrapped`, then ask for your Builder Wrapped in any session.
 
 ## What it reads
 
@@ -35,20 +51,13 @@ Claude Code: `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-
 | Git repos under your home folder | commit dates, repo names, commit subjects, which file types changed, co-author lines | code, diffs, other people's emails |
 | Project files | `package.json`, Xcode projects and manifests, to see where things run (web, iOS, Mac, Expo, extensions) | anything else in them |
 | Claude Code, Codex, Cursor, Copilot, Gemini CLI | when you used them: timestamps, session counts, folder and model names | prompts, replies, file contents |
-| GitHub, only if you say yes | your public contribution calendar, or exact counts after you sign in | your code; sign-in asks only for `read:user` |
+| GitHub, after your go | your contribution calendar and public pull requests, reviews and issues, or exact counts if you're signed in to the GitHub CLI | your code; a sign-in asks only for `read:user` |
 
-The story has about 23 frames: your year's total against the years before, the month it took off, where your work runs, your flagship and new repos, lines from your own commits, the dates of your tour, your busiest day, longest streak and late nights, the hour you ship, your languages, the agents and AI tools you built with, and your builder type. It ends on a card: eight roles (Shapeshifter, Sparkplug, Captain, Architect, Perfectionist, Maestro, Headliner, Tag Team) in four rhythms (Weekender, Night Owl, Early Bird, Metronome), with Kit the fox on the front and your stats on the back.
+## Good to know
 
-## Accessibility
-
-The story works with a keyboard (Space or Enter starts, arrows move between frames, Space or the pause button stops the timer), with a screen reader (each frame is announced, and numbers and charts are read as text), and with reduced motion. Long names and accented letters fit, and story text is checked against WCAG AA contrast on every frame.
-
-## Limits
-
-- It needs your own computer. Cloud sessions (Claude Code on the web, Codex cloud, Cursor's cloud agents, Copilot's coding agent, Codespaces) have none of your repos or AI history, so it stops there and says how to run it locally. If your work really lives on that machine, `--anywhere` scans it anyway.
-- It sees one computer. Repos you never cloned here are missing, unless you sign in to GitHub (the scan lists them so you can clone them and run again).
-- AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`; the scan tells you when that applies.
-- Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs; their commits still count.
+- It sees one computer. Repos you never cloned here are missing unless you sign in to GitHub; the scan lists them so you can clone them and run again.
+- AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`, and the scan tells you when that applies.
+- Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs, but their commits still count.
 
 ## Licence
 

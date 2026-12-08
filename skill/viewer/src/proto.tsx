@@ -64,6 +64,9 @@ function Fade(p: { d?: number; y?: number; children: ReactNode; style?: CSSPrope
   const on = useLater(p.d || 0); const still = useReduced() || on;
   return <div data-ko={p.ko ? "1" : undefined} style={{ ...p.style, opacity: on ? 1 : 0, transform: still ? "none" : `translateY(${p.y == null ? 24 : p.y}px)`, filter: still ? "none" : "blur(6px)", transition: `opacity 560ms ${EASE}, transform 640ms ${EASE}, filter 560ms ${EASE}` }}>{p.children}</div>;
 }
+function Later(p: { d: number; children: ReactNode; style?: CSSProperties }) { // a number that arrives once its graphic has
+  const on = useLater(p.d); return <span style={{ ...p.style, opacity: on ? 1 : 0, transform: on ? "none" : "translateY(6px)", transition: `opacity 420ms ${EASE}, transform 520ms ${EASE}` }}>{p.children}</span>;
+}
 function Count(p: { to: number; from?: number; d?: number; dur?: number; suffix?: string }) {
   const r = useReduced(); const final = `${p.to.toLocaleString("en-US")}${p.suffix || ""}`;
   return <><span style={SR}>{final}</span><span aria-hidden="true">{r ? final : <CountRaw {...p} />}</span></>;
@@ -194,7 +197,7 @@ function Bar(p: { v: number; max: number; color: string; d?: number; track: stri
 }
 
 // ---------- 0 · Compile
-// Press and hold to start: the orb (drawn by the fx layer, createFx) fills only while it's held, and letting go before
+// Press to start, and keep pressing: the orb (drawn by the fx layer, createFx) fills only while it's held, and letting go before
 // it's full drains it back, so the start builds anticipation. Full, it bursts into glyphs and a wave that carries into
 // the first story frame. Enter or Space (and a screen reader's activate) still run it on their own: holding a key for
 // two seconds would be a timing barrier.
@@ -225,7 +228,7 @@ function FrameCompile(c: FrameCtx) {
   return <Shell single>
     <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year as a builder.</div></Fade>
     <Fade d={300} style={{ position: "absolute", left: 0, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <button data-interactive="1" data-start="1" aria-label="Press and hold to start your Builder Wrapped" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
+      <button data-interactive="1" data-start="1" aria-label="Press to start your Builder Wrapped, and keep pressing until it fills" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
         style={{ all: "unset", position: "relative", width: 320, height: 320, borderRadius: 160, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: holding.current && !burst ? "scale(0.96)" : "scale(1)", opacity: burst ? 0 : 1, transition: `transform 200ms ${EASE}, opacity 300ms linear`, touchAction: "none", outlineOffset: 4 }}>
         <svg width={320} height={320} viewBox="0 0 320 320" style={{ position: "absolute", inset: 0 }}>
           <circle cx={160} cy={160} r={RING} fill="none" stroke="rgba(244,237,228,0.14)" strokeWidth={1.5} strokeDasharray="1 7" strokeLinecap="round" />
@@ -234,7 +237,7 @@ function FrameCompile(c: FrameCtx) {
         <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", alignItems: "center", justifyContent: "center", color: INK.paper }}>
           <span ref={mid} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
             {prog > 0.01 ? <span style={{ ...TS.stat, fontSize: 32, lineHeight: "40px", letterSpacing: "-0.02em" }}>{Math.round(prog * 100)}%</span>
-              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "Keep" : "Hold"}</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "holding" : "to start"}</span></>}
+              : <><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "Keep" : "Press"}</span><span style={{ ...TS.label, fontSize: 16, lineHeight: "20px" }}>{hint ? "pressing" : "to start"}</span></>}
           </span>
         </span>
       </button>
@@ -246,12 +249,12 @@ function FrameCompile(c: FrameCtx) {
   </Shell>;
 }
 function FrameReady(c: FrameCtx) {
-  const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 40 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.2)}px` } : {};
-  return <Shell single justify="center" gap={24}>
+  const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 28 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.25)}px` } : {};
+  // three levels: a small label, the name, one line under it (the frame moves on by itself, so it asks for nothing)
+  return <Shell single justify="center" gap={16}>
     <Fade d={450} ko><Label>Build complete · 0 errors</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, ...fitStyle(nf, TS.display), color: INK.paper }}><Scramble text={`${D.name},`} d={600} /></div>
-    <Fade d={1000} ko><div style={{ ...TS.title, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
-    <Fade d={1500} ko><Label style={{ marginTop: 24 }}>Tap to play →</Label></Fade>
+    <Fade d={1000} ko><div style={{ ...TS.lead, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
   </Shell>;
 }
 // ---------- 1 · Glow-up
@@ -441,13 +444,13 @@ function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boole
 }
 // this year's contributions against every year before it, combined
 function YearBars() {
-  const m = /(\d{4})\D+(\d{4})/.exec(D.glow.sub || ""); const was = m ? `${m[1]}–${m[2]}` : "Before"; const on = useLater(1200);
+  const m = /(\d{4})\D+(\d{4})/.exec(D.glow.sub || ""); const was = m ? `${m[1]}–${m[2]}` : "Before"; const on = useLater(400);
   const rows: [string, number, boolean][] = [[was, D.before, false], [String(D.year), D.contributions, true]]; const max = Math.max(1, ...rows.map((r: [string, number, boolean]) => r[1])); const H = 280;
   return <div data-ko="1" role="img" aria-label={`${NUM(D.contributions)} contributions in ${D.year}, against ${NUM(D.before)} in ${was} combined`} style={{ display: "flex", alignItems: "flex-end", gap: 40 }}>
-    {rows.map(([l, v, now]: [string, number, boolean]) => <div key={l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: 96 }}>
-      <span style={{ ...TS.label, color: now ? INK.accentSm : col(false, 0.9) }}>{NUM(v)}</span>
-      <div style={{ width: 96, height: Math.max(6, (v / max) * H), borderRadius: 12, background: now ? INK.ember : "rgba(244,237,228,0.5)", transformOrigin: "50% 100%", transform: on ? "scaleY(1)" : "scaleY(0)", transition: `transform 1000ms ${EASE}` }} />
-      <span style={{ ...TS.label, color: col(false, 0.9), whiteSpace: "nowrap" }}>{l}</span>
+    {rows.map(([l, v, now]: [string, number, boolean], i: number) => <div key={l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: 96 }}>
+      <Later d={400 + i * 220 + 900} style={{ ...TS.label, color: now ? INK.accentSm : col(false, 0.9) }}>{NUM(v)}</Later>
+      <div style={{ width: 96, height: Math.max(6, (v / max) * H), borderRadius: 12, background: now ? INK.ember : "rgba(244,237,228,0.5)", transformOrigin: "50% 100%", transform: on ? "scaleY(1)" : "scaleY(0)", transition: `transform 1000ms ${EASE} ${i * 220}ms` }} />
+      <span style={{ ...TS.label, color: col(false, 0.9), whiteSpace: "nowrap", opacity: on ? 1 : 0, transition: `opacity 400ms ${EASE} ${i * 220}ms` }}>{l}</span>
     </div>)}
   </div>;
 }
@@ -507,7 +510,7 @@ function FrameLang(c: FrameCtx) {
       <Fade d={1000}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.langLine}</div></Fade></div>
     {FMT.two ? <div data-ko="1" style={{ width: 326, display: "flex", flexDirection: "column", gap: 28 }}>
       {D.langs.map(([l, v]: [string, number], i: number) => <Fade key={l} d={800 + i * 100} y={12}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><Later d={900 + i * 100 + 700} style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</Later></div>
         <Bar v={v} max={D.langs[0][1]} color={colors[i]} d={900 + i * 100} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div> : <Fade d={1300} ko>
       <div style={{ display: "flex", gap: 4, height: 12 }}>{D.langs.map(([l, v]: [string, number], i: number) => <div key={l} style={{ height: 12, borderRadius: 6, background: colors[i], width: on ? `${(v / tot) * 100}%` : "0%", transition: `width 900ms ${EASE} ${i * 80}ms` }} />)}</div>
@@ -990,7 +993,7 @@ const SCENE_NAME: Record<number, string> = { 0: "Compile", 1: "Glow-up", 2: "Shi
 const SCENE_TRANS: Record<number, TransKind> = { 0: "dither", 1: "dither", 2: "wipe", 3: "dissolve", 4: "dither", 5: "wipe", 7: "dissolve", 8: "dither", 9: "wipe" };
 type FrameOpt = FrameDef & { when?: boolean };
 const ALL_FRAMES: FrameOpt[] = [
-  { scene: 0, name: "Hold to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
+  { scene: 0, name: "Press to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
   { scene: 0, name: "Build complete", dur: 4500, render: (c: FrameCtx) => <FrameReady {...c} /> },
   { scene: 1, name: `${NUM(D.contributions)} ${D.contributions === 1 ? String(D.unit).replace(/s$/, "") : D.unit}`, dur: 6500, render: (c: FrameCtx) => <FrameGlow {...c} /> },
   { scene: 1, name: `${D.surge.range} surge`, dur: 6500, render: (c: FrameCtx) => <FrameSurge {...c} /> },
