@@ -25,6 +25,6 @@ function App() {
   const [card, setCard] = useState<CardSlotProps>({ front: "", views: [], back: "", renderImg: IMG });
   useEffect(() => { paintCard().then(setCard).catch((e: unknown) => console.error("card", e)); }, []);
   const q = new URLSearchParams(location.search);
-  return <BuilderWrappedStory fit="contain" startFrame={Number(q.get("f") || 0)} autoplay={q.get("auto") !== "0"} card={card} />;
+  return <BuilderWrappedStory fit="contain" startFrame={Number(q.get("f") || 0)} autoplay={q.get("auto") !== "0"} format={q.get("format") || undefined} card={card} />;
 }
 createRoot(document.getElementById("root") as HTMLElement).render(<App />);

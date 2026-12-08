@@ -15,6 +15,7 @@ const F_MONO = "'BW Geist Mono', 'Geist Mono', ui-monospace, Menlo, monospace";
 const TS: Record<string, CSSProperties> = {
   label: { fontFamily: F_MONO, fontWeight: 500, fontSize: 14, lineHeight: "16px", letterSpacing: "0.08em", textTransform: "uppercase" },
   body: { fontFamily: F_SANS, fontWeight: 400, fontSize: 20, lineHeight: "28px", letterSpacing: "-0.005em", textWrap: "pretty" } as CSSProperties,
+  note: { fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", letterSpacing: "0", textWrap: "pretty" } as CSSProperties, // a frame's footnote: smaller and quieter than its data
   lead: { fontFamily: F_SANS, fontWeight: 300, fontSize: 28, lineHeight: "36px", letterSpacing: "-0.01em", textWrap: "balance" } as CSSProperties,
   title: { fontFamily: F_SANS, fontWeight: 300, fontSize: 40, lineHeight: "48px", letterSpacing: "-0.02em", textWrap: "balance" } as CSSProperties,
   stat: { fontFamily: F_SANS, fontWeight: 300, fontSize: 64, lineHeight: "64px", letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" },
@@ -26,6 +27,18 @@ const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:
 const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const SW = 390, SH = 844, M = 32;
+// ---- Formats. Vertical is the phone story (390 x 844). Square (764 x 764) and Full screen, on a wide window, set each
+// frame in two columns of the same 326 px: the headline and footnote on the left, the frame's picture on the right.
+// Full screen fills the window: two columns on a wide one, the vertical story stretched to fit on a tall one.
+type Fmt = "vertical" | "square" | "full";
+const FMTS: Fmt[] = ["vertical", "square", "full"]; const FMT_NAME: Record<Fmt, string> = { vertical: "Vertical", square: "Square", full: "Full screen" };
+const FMT = { kind: "vertical" as Fmt, w: SW, h: SH, two: false, fill: false, colX: M, gap: 48 };
+function layoutFor(f: Fmt, ww: number, wh: number) {
+  if (f === "square") return { kind: f, w: 764, h: 764, two: true, fill: false, colX: M, gap: 48 };
+  if (f === "full" && ww >= wh) { const h = 764, w = Math.max(764, Math.round((h * ww) / Math.max(1, wh))); const gap = Math.max(48, Math.min(200, w - 2 * M - 652)); return { kind: f, w, h, two: true, fill: true, colX: Math.round((w - 652 - gap) / 2), gap }; }
+  if (f === "full") return { kind: f, w: SW, h: Math.max(700, Math.round((SW * wh) / Math.max(1, ww))), two: false, fill: true, colX: M, gap: 48 };
+  return { kind: f, w: SW, h: SH, two: false, fill: false, colX: M, gap: 48 };
+}
 
 function useReduced(): boolean {
   const [r, setR] = useState(false);
@@ -115,10 +128,41 @@ const fitAll = (texts: string[], base: CSSProperties, o?: Fit) => fitStyle(Math.
 const NUM = (v: number) => v.toLocaleString("en-US");
 const col = (light: boolean, a: number) => (light ? `rgba(26,26,31,${a})` : `rgba(244,237,228,${a})`);
 const fg = (light: boolean) => (light ? INK.riso : INK.paper);
+// Each chapter's tint, taken from its own light, for the progress bars: one bar a frame, the chapters set apart by tint and
+// a wider gap. Softened toward paper on the dark scenes (slight, not a rainbow), deepened toward ink on the light one.
+const TINT: Record<number, number[]> = { 0: [244, 237, 228], 1: [255, 181, 71], 2: [95, 225, 217], 3: [255, 166, 128], 4: [140, 162, 240], 5: [120, 224, 178], 7: [255, 107, 61], 8: [236, 120, 142], 9: [26, 26, 31] };
+function tint(scene: number, light: boolean, a: number): string {
+  const c = TINT[scene] || TINT[0]; const to = light ? [26, 26, 31] : [244, 237, 228]; const k = light ? 0.5 : 0.62;
+  return `rgba(${c.map((v: number, i: number) => Math.round(v * k + to[i] * (1 - k))).join(",")},${a})`;
+}
+// Product marks, so a tool reads at a glance: one-colour paths from Simple Icons 15.22.0 (CC0). The marks belong to their
+// owners and only name the tools you used; they aren't covered by this repo's licence (see art/README.md).
+const LOGO: Record<string, string> = {
+  claude: "m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z",
+  openai: "M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z",
+  cursor: "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23",
+  githubcopilot: "M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z",
+  googlegemini: "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81",
+  github: "M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"
+};
+const TOOL_LOGO: Record<string, string> = { "Claude Code": "claude", Codex: "openai", Cursor: "cursor", "GitHub Copilot": "githubcopilot", "Gemini CLI": "googlegemini" };
+function Logo(p: { k?: string; size?: number }) {
+  const d = p.k ? LOGO[p.k] : ""; if (!d) return null; const s = p.size || 20;
+  return <svg width={s} height={s} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none", display: "block" }}><path d={d} fill="currentColor" /></svg>;
+}
 
 // Frame shell: one idea per frame, 32 px margins, content under the 64 px chrome.
-function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number }) {
-  return <div style={{ position: "absolute", left: M, right: M, top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" }}>{p.children}</div>;
+function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean }) {
+  const col: CSSProperties = { position: "absolute", top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" };
+  if (!FMT.two) return <div style={{ ...col, left: M, right: M }}>{p.children}</div>;
+  if (p.single) return <div style={{ ...col, left: Math.round((FMT.w - 326) / 2), width: 326 }}>{p.children}</div>;
+  const kids = (Array.isArray(p.children) ? p.children : [p.children]).filter((k: unknown) => k !== null && k !== undefined && k !== false) as ReactNode[];
+  const n = kids.length, head = kids[0], foot = n >= 3 ? kids[n - 1] : null, mid = kids.slice(1, n >= 3 ? n - 1 : n);
+  return <div style={{ position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", gridTemplateRows: "auto 1fr auto", columnGap: FMT.gap, overflowWrap: "anywhere" }}>
+    <div style={{ gridColumn: 1, gridRow: 1, minWidth: 0 }}>{head}</div>
+    <div style={{ gridColumn: 2, gridRow: "1 / span 3", alignSelf: "center", minWidth: 0, display: "flex", flexDirection: "column", gap: p.gap || 0 }}>{mid}</div>
+    {foot ? <div style={{ gridColumn: 1, gridRow: 3, alignSelf: "end", minWidth: 0 }}>{foot}</div> : null}
+  </div>;
 }
 function Label(p: { children: ReactNode; light?: boolean; color?: string; style?: CSSProperties }) {
   return <div style={{ ...TS.label, color: p.color || col(!!p.light, 0.92), ...p.style }}>{p.children}</div>;
@@ -152,7 +196,7 @@ function FrameCompile(c: FrameCtx) {
     ro.observe(el); return () => ro.disconnect(); }, []);
   const down = (e: { stopPropagation: () => void; preventDefault: () => void }) => { e.stopPropagation(); e.preventDefault(); holding.current = true; auto.current = true; };
   const up = (e: { stopPropagation: () => void }) => { e.stopPropagation(); holding.current = false; };
-  return <Shell>
+  return <Shell single>
     <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year, as a build.</div></Fade>
     <Fade d={300} style={{ position: "absolute", left: 0, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <button data-interactive="1" aria-label="Start your Builder Wrapped" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
@@ -177,7 +221,7 @@ function FrameCompile(c: FrameCtx) {
 }
 function FrameReady(c: FrameCtx) {
   const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 40 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.2)}px` } : {};
-  return <Shell justify="center" gap={24}>
+  return <Shell single justify="center" gap={24}>
     <Fade d={450} ko><Label>Build complete · 0 errors</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, ...fitStyle(nf, TS.display), color: INK.paper }}><Scramble text={`${D.name},`} d={600} /></div>
     <Fade d={1000} ko><div style={{ ...TS.title, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
@@ -190,14 +234,13 @@ function FrameGlow(c: FrameCtx) {
     <Fade d={100} ko><Label>{D.glow.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.contributions), color: INK.paper }}><Count to={D.contributions} from={D.prev} d={300} dur={1800} /></div>
       <Fade d={1900}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>Last year: <span style={{ color: INK.accentLg }}>{NUM(D.prev)}</span>.</div></Fade></div>
-    <Fade d={2400} ko><div style={{ ...TS.body, color: col(false, 0.92) }}>{D.glow.sub}</div></Fade>
+    <Fade d={2400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.glow.sub}</div></Fade>
   </Shell>;
 }
 // Autumn surge: the bar chart is the one hero; the only copy is a label up top and the 825 stat pushed to the bottom.
 function FrameSurge(c: FrameCtx) {
   const max = D.surge.max, H = 392, BW = 18; const pitch = (326 - BW) / (D.months.length - 1); const S = D.surge;
-  return <Shell>
-    <div aria-hidden="true" style={{ position: "absolute", left: -M, right: -M, bottom: -48, height: 400, pointerEvents: "none", background: "linear-gradient(to bottom, rgba(14,13,18,0) 0%, rgba(14,13,18,0.5) 55%, rgba(14,13,18,0.7) 100%)" }} />
+  return <><div aria-hidden="true" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 400, pointerEvents: "none", background: "linear-gradient(to bottom, rgba(14,13,18,0) 0%, rgba(14,13,18,0.5) 55%, rgba(14,13,18,0.7) 100%)" }} /><Shell>
     <Fade d={100} ko style={{ position: "relative" }}><Label>{D.unit === "contributions" ? "Contributions" : "Commits"} · by month</Label></Fade>
     <div data-ko="1" role="img" aria-label={`${D.unit === "contributions" ? "Contributions" : "Commits"} each month; the busiest month had ${max}`} style={{ position: "relative", height: H + 8 + 16, marginTop: 24 }}> {/* positioned so it paints above the scrim */}
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: H }}>
@@ -212,7 +255,7 @@ function FrameSurge(c: FrameCtx) {
       <div style={{ ...TS.stat, color: INK.paper }}>{NUM(S.total)}</div>
       <div style={{ paddingBottom: 6, display: "flex", flexDirection: "column", gap: 4 }}><Label color={INK.accentSm}>{S.range}</Label><Label>{S.vs}</Label></div>
     </Fade>
-  </Shell>;
+  </Shell></>;
 }
 function MonthCol(p: { v: number; max: number; h: number; w: number; d: number; hot: boolean; surge: boolean }) {
   const on = useLater(p.d);
@@ -224,13 +267,13 @@ function MonthCol(p: { v: number; max: number; h: number; w: number; d: number; 
 function FrameGitHub(c: FrameCtx) {
   const G = D.github; const mx = Math.max(1, ...G.rows.map((r: [string, number]) => r[1]));
   return <Shell>
-    <Fade d={100} ko><Label>{`On GitHub · ${String(D.glow.label).split(" · ").slice(1).join(" · ") || D.year}`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{G.title}</div></Fade>
+    <Fade d={100} ko><Label style={{ display: "flex", alignItems: "center", gap: 8 }}><Logo k="github" size={16} />{`On GitHub · ${String(D.glow.label).split(" · ").slice(1).join(" · ") || D.year}`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{G.title}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {G.rows.map(([l, v]: [string, number], i: number) => <Fade key={l} d={400 + i * 140} y={16}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{l}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
         <Bar v={v} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
-    <Fade d={1300} ko><div style={{ ...TS.body, color: col(false, 0.92), minHeight: 28 }}>{G.sub}</div></Fade>
+    <Fade d={1300} ko><div style={{ ...TS.note, color: col(false, 0.88), minHeight: 24 }}>{G.sub}</div></Fade>
   </Shell>;
 }
 // ---------- 2 · Shipped
@@ -238,7 +281,7 @@ function FrameSurfaces(c: FrameCtx) {
   const px = Math.min(64, Math.floor(580 / Math.max(1, D.surfaces.length)) - 40); const base = { ...TS.stat, fontSize: px, lineHeight: `${px}px` };
   const row = { ...base, ...fitAll(D.surfaces, base, { max: 270, wrap: 1 }) };
   return <Shell>
-    <Fade d={100} ko><Label>Where it runs</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.surfacesTitle}</div></Fade>
+    <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.surfacesTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {D.surfaces.map((s: string, i: number) => <Fade key={s} d={500 + i * 160} y={16}><div style={{ display: "flex", alignItems: "baseline", gap: 24, borderTop: "1px solid rgba(244,237,228,0.16)", paddingTop: 16 }}>
         <span style={{ ...TS.label, color: INK.accentSm }}>{`0${i + 1}`}</span><span style={{ ...row, color: INK.paper }}>{s}</span></div></Fade>)}
@@ -256,17 +299,16 @@ function FrameFlagship(c: FrameCtx) {
 }
 function FrameTop5(c: FrameCtx) {
   return <Shell>
-    <Fade d={100} ko><Label>Top repos · commits</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.top5Title}</div></Fade>
+    <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.top5Title}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {D.top5.map(([r, v]: [string, number], i: number) => <Fade key={r} d={400 + i * 140} y={16}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{r}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{r}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{i === 0 ? `${NUM(v)} commits` : NUM(v)}</span></div>
         <Bar v={v} max={D.top5[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
   </Shell>;
 }
 function FrameNewRepos(c: FrameCtx) {
   return <Shell>
-    <Fade d={100} ko><Label>New repos</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.newRepos), color: INK.paper }}><Count to={D.newRepos} d={200} dur={1200} /></div>
       <Fade d={1200}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.newRepos === 1 ? "new thing started." : "new things started."}</div></Fade></div>
     <Fade d={1600} ko><div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -332,7 +374,7 @@ function FrameBigStat(p: { label: string; value: number; suffix?: string; line: 
     <Fade d={100} ko><Label>{p.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(p.value), color: INK.paper }}><Count to={p.value} d={200} dur={1200} />{p.suffix ? <span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>{p.suffix}</span> : null}</div>
       <Fade d={1100}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{p.line}</div></Fade></div>
-    <Fade d={1500} ko>{p.extra}<div style={{ ...TS.body, ...WB, color: col(false, 0.92), marginTop: p.extra ? 24 : 0 }}>{p.sub}</div></Fade>
+    <Fade d={1500} ko>{p.extra}<div style={{ ...TS.note, ...WB, color: col(false, 0.88), marginTop: p.extra ? 24 : 0 }}>{p.sub}</div></Fade>
   </Shell>;
 }
 function StreakDots() {
@@ -345,12 +387,16 @@ function FrameHours(c: FrameCtx) {
   const [guess, setGuess] = useState<number | null>(null); const [rev, setRev] = useState(false);
   const pick = (h: number) => { if (rev) return; setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 450); };
   const max = Math.max(1, ...D.hours), DOTS = 18; const PK = D.peakHour;
-  return <div style={{ position: "absolute", left: M, right: M, top: 88, bottom: 48 }}>
-    <div data-ko="1" style={{ height: 104 }}>
-      <Label style={{ paddingRight: !rev && guess === null ? 56 : 0 }}>{`When you ship · ${D.tz.long}`}</Label>
+  const two = FMT.two;
+  // Skip sits by the question: top right on the phone story, under the question in two columns (inside its clearing)
+  const skip = !rev && guess === null ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), ...(two ? { display: "inline-block", margin: "16px -8px -8px" } : { position: "absolute", right: 0, top: 0, margin: -8 }), padding: 8, cursor: "pointer" }}>Skip</button> : null;
+  return <div style={two ? { position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", columnGap: FMT.gap, alignItems: "center" } : { position: "absolute", left: M, right: M, top: 88, bottom: 48 }}>
+    <div data-ko="1" style={{ height: two ? "auto" : 104, alignSelf: two ? "start" : undefined }}>
+      <Label style={{ paddingRight: !rev && guess === null && !two ? 56 : 0 }}>{`When you ship · ${D.tz.long}`}</Label>
       <div style={{ ...TS.lead, color: INK.paper, marginTop: 16 }}>{rev ? <><span style={{ color: INK.accentLg, whiteSpace: "nowrap" }}>{HOUR_FULL(PK)}</span>. {D.hours[PK]} commits, your peak{guess === PK ? ". You knew." : "."}</> : "Tap the hour you think you ship most."}</div>
+      {two ? skip : null}
     </div>
-    <div data-ko="1" style={{ display: "flex", flexDirection: "column", marginTop: 8 }}>
+    <div data-ko="1" style={{ display: "flex", flexDirection: "column", marginTop: two ? 0 : 8 }}>
       {D.hours.map((v: number, h: number) => { const n = Math.round((v / max) * DOTS); const peak = h === PK; const g = guess === h;
         return <button key={h} data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); pick(h); }} aria-label={rev ? `${HOUR_FULL(h)}: ${v} commits` : `Guess ${HOUR_FULL(h)}`}
           style={{ all: "unset", cursor: rev ? "default" : "pointer", display: "flex", alignItems: "center", height: 24, gap: 16, borderRadius: 6, boxShadow: g ? `inset 0 0 0 1px ${INK.ember}` : "none" }}>
@@ -360,7 +406,7 @@ function FrameHours(c: FrameCtx) {
           <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak ? INK.accentSm : col(false, 0.92), opacity: rev ? 1 : 0, transition: `opacity 300ms ${h * 30 + 300}ms` }}>{g && !peak ? "you" : NUM(v)}</span>
         </button>; })}
     </div>
-    {!rev && guess === null ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), position: "absolute", right: 0, top: 0, padding: 8, margin: -8, cursor: "pointer" }}>Skip</button> : null}
+    {two ? null : skip}
   </div>;
 }
 function FrameWeek(c: FrameCtx) {
@@ -372,7 +418,7 @@ function FrameWeek(c: FrameCtx) {
           <div style={{ flex: 1 }}><Bar v={v} max={D.weekdays[D.topDay][1]} color={i === D.topDay ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 100} track="rgba(244,237,228,0.1)" /></div>
           <span style={{ ...TS.label, width: 40, textAlign: "right", color: col(false, 0.92) }}>{NUM(v)}</span></div></Fade>)}
     </div>
-    <Fade d={1300} ko><div style={{ ...TS.body, color: col(false, 0.92) }}>{D.weekSub}</div></Fade>
+    <Fade d={1300} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.weekSub}</div></Fade>
   </Shell>;
 }
 // ---------- 7 · How you built
@@ -405,7 +451,7 @@ function FrameRidge(c: FrameCtx) {
         </g>; })}
       {mlab.map((m: string, i: number) => i % 3 !== 0 ? null : <text key={i} x={72 + (i / NM) * (W - 72)} y={keys.length * rowH + 40} textAnchor={i === NM ? "end" : "middle"} fill="rgba(244,237,228,0.92)" style={{ font: `500 13px ${F_MONO}` }}>{m}</text>)}
     </svg>
-    <Fade d={1100} ko><div style={{ ...TS.body, color: col(false, 0.92) }}>{D.ridgeSub}</div></Fade>
+    <Fade d={1100} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.ridgeSub}</div></Fade>
   </Shell>;
 }
 function FrameAgents(c: FrameCtx) {
@@ -415,19 +461,24 @@ function FrameAgents(c: FrameCtx) {
       <div><div style={{ ...TS.display, color: INK.paper }}><Count to={D.commits} d={300} /></div><div style={{ ...TS.lead, color: INK.paper, marginTop: 8 }}>by you</div><div style={{ marginTop: 16 }}><Bar v={D.commits} max={D.commits + D.agents} color="rgba(244,237,228,0.88)" d={500} track="rgba(244,237,228,0.1)" /></div></div>
       <div><div style={{ ...TS.display, color: INK.accentLg }}><Count to={D.withAgents} d={700} /></div><div style={{ ...TS.lead, color: INK.paper, marginTop: 8 }}>with coding agents</div><div style={{ marginTop: 16 }}><Bar v={D.withAgents} max={D.commits + D.agents} color={INK.ember} d={900} track="rgba(244,237,228,0.1)" /></div></div>
     </div>
-    <Fade d={1400} ko><div style={{ ...TS.body, color: col(false, 0.92) }}>{D.agentsSub}</div></Fade>
+    <Fade d={1400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.agentsSub}</div></Fade>
   </Shell>;
 }
 function FrameTools(c: FrameCtx) {
   const mx = Math.max(1, ...D.aiTools.map((t: { days: number }) => t.days));
   return <Shell>
-    <Fade d={100} ko><Label>AI tools · active days</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.aiTitle}</div></Fade>
-    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-      {D.aiTools.slice(0, 5).map((t: { name: string; days: number }, i: number) => <Fade key={t.name} d={400 + i * 140} y={16}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{t.name}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(t.days)}</span></div>
+    <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.aiTitle}</div></Fade>
+    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+      {D.aiTools.slice(0, 5).map((t: { name: string; days: number; events: number; unit: string }, i: number) => <Fade key={t.name} d={400 + i * 140} y={16}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 12 }}>
+          <span style={{ width: 22, height: 28, flex: "none", display: "flex", alignItems: "center", color: i === 0 ? INK.paper : col(false, 0.9) }}><Logo k={TOOL_LOGO[t.name]} size={20} /></span>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}>{t.name}</div>
+            {t.events ? <div style={{ ...TS.note, color: col(false, 0.88) }}>{`${NUM(t.events)} ${t.events === 1 ? String(t.unit).replace(/s$/, "") : t.unit}`}</div> : null}</div>
+          <span style={{ ...TS.label, lineHeight: "28px", color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{`${NUM(t.days)} ${t.days === 1 ? "day" : "days"}`}</span>
+        </div>
         <Bar v={t.days} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
-    <Fade d={1300} ko><div style={{ ...TS.body, color: col(false, 0.92) }}>{D.aiSub}</div></Fade>
+    <div />
   </Shell>;
 }
 // ---------- 8 · Archetype
@@ -447,29 +498,38 @@ const CARD_DESC = `${D.archetype.join(" ")} card. ${CARD_ALT}`;
 const VIEW_NAMES = (n: number) => (n > 2 ? ["idle", "morph", "stats"] : ["idle", "stats"]);
 // The back is glossy plastic: a band of its lit copy shows through this mask, and the band slides a little as the card tilts.
 const GLOSS = "linear-gradient(105deg, transparent 36%, rgba(0,0,0,0.4) 44%, #000 48%, rgba(0,0,0,0.36) 51%, transparent 57%, transparent 61%, rgba(0,0,0,0.5) 62.5%, transparent 64%)";
-function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string }) {
+function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode }) {
   const desc = p.descId || "bw-card-desc";
   const [tilt, setTilt] = useState<[number, number]>([0, 0]); const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false);
+  const [turning, setTurning] = useState(false); const turnT = useRef(0);
   const touched = useRef(false); const [float, setFloat] = useState(0);
   useEffect(() => { if (!p.lenticular) return undefined; let raf = 0; const t0 = performance.now();
     const step = (now: number) => { if (!touched.current) setFloat(Math.sin(((now - t0) / 4000) * Math.PI * 2)); raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, [p.lenticular]);
-  const tx = touched.current || !p.lenticular ? tilt[0] : float * 8; const ty = touched.current || !p.lenticular ? tilt[1] : Math.cos(float * 1.3) * 2;
+  useEffect(() => () => window.clearTimeout(turnT.current), []);
+  const eased = touched.current || !p.lenticular;
+  const tx = eased ? tilt[0] : float * 8; const ty = eased ? tilt[1] : Math.cos(float * 1.3) * 2;
   const n = p.lenticular ? p.card.views.length : 1; const vi = Math.max(0, Math.min(n - 1, Math.floor(((tx + 8) / 16) * n)));
   const h = Math.round(p.w * 1008 / 720);
   const face: CSSProperties = { position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
   const Tag = (p.flip ? "button" : "div") as "button";
   return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
-      <Tag data-interactive="1" data-ko="1" {...(p.flip ? { "aria-label": flipped ? "Show card front" : "Flip card to the back", "aria-describedby": desc } : { role: "img", "aria-label": CARD_DESC })}
-        onPointerMove={(e: { currentTarget: HTMLButtonElement; clientX: number; clientY: number }) => { touched.current = true; const r = e.currentTarget.getBoundingClientRect(); setTilt([((e.clientX - r.left) / r.width - 0.5) * 16, -((e.clientY - r.top) / r.height - 0.5) * 16]); }}
-        onPointerLeave={() => { touched.current = false; setTilt([0, 0]); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
-        onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.flip) setFlipped(!flipped); }}
-        style={{ all: "unset", display: "block", cursor: p.flip ? "pointer" : "default", width: p.w, height: h, position: "relative", transformStyle: "preserve-3d", transform: `scale(${press ? 0.96 : 1}) rotateY(${tx + (flipped ? 180 : 0)}deg) rotateX(${ty}deg)`, transition: touched.current || !p.lenticular ? `transform 600ms ${EASE}` : "none" }}>
-        <div style={face}>{(p.lenticular ? p.card.views : [p.card.front]).map((src: string, i: number) => <div key={src} style={{ position: "absolute", inset: 0, opacity: i === vi ? 1 : 0, transition: "opacity 160ms linear" }}>{p.card.renderImg(src, `${D.archetype.join(" ")} card, ${p.lenticular ? VIEW_NAMES(n)[i] + " view" : "front"}`)}</div>)}</div>
-        <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}
-          {p.card.backLit ? <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", WebkitMaskImage: GLOSS, maskImage: GLOSS, WebkitMaskSize: "300% 100%", maskSize: "300% 100%", WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskPosition: `${50 + tx * 1.25}% 0`, maskPosition: `${50 + tx * 1.25}% 0`, transition: touched.current || !p.lenticular ? `mask-position 600ms ${EASE}, -webkit-mask-position 600ms ${EASE}` : "none" }}>{p.card.renderImg(p.card.backLit, "")}</div> : null}</div>
-      </Tag>{p.flip ? <span id={desc} hidden>{CARD_DESC}</span> : null}
+      {/* the tilt (pointer or idle float) turns the card and its corner control together; the flip turns only the faces */}
+      <div onPointerMove={(e: { currentTarget: HTMLDivElement; clientX: number; clientY: number }) => { touched.current = true; const r = e.currentTarget.getBoundingClientRect(); setTilt([((e.clientX - r.left) / r.width - 0.5) * 16, -((e.clientY - r.top) / r.height - 0.5) * 16]); }}
+        onPointerLeave={() => { touched.current = false; setTilt([0, 0]); setPress(false); }}
+        style={{ position: "relative", width: p.w, height: h, transformStyle: "preserve-3d", transform: `scale(${press ? 0.96 : 1}) rotateY(${tx}deg) rotateX(${ty}deg)`, transition: eased ? `transform 600ms ${EASE}` : "none" }}>
+        <Tag data-interactive="1" data-ko="1" {...(p.flip ? { "aria-label": flipped ? "Show card front" : "Flip card to the back", "aria-describedby": desc } : { role: "img", "aria-label": CARD_DESC })}
+          onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
+          onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!p.flip) return; setFlipped(!flipped); setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); }}
+          style={{ all: "unset", display: "block", cursor: p.flip ? "pointer" : "default", position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `rotateY(${flipped ? 180 : 0}deg)`, transition: `transform 600ms ${EASE}` }}>
+          <div style={face}>{(p.lenticular ? p.card.views : [p.card.front]).map((src: string, i: number) => <div key={src} style={{ position: "absolute", inset: 0, opacity: i === vi ? 1 : 0, transition: "opacity 160ms linear" }}>{p.card.renderImg(src, `${D.archetype.join(" ")} card, ${p.lenticular ? VIEW_NAMES(n)[i] + " view" : "front"}`)}</div>)}</div>
+          <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}
+            {p.card.backLit ? <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", WebkitMaskImage: GLOSS, maskImage: GLOSS, WebkitMaskSize: "300% 100%", maskSize: "300% 100%", WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskPosition: `${50 + tx * 1.25}% 0`, maskPosition: `${50 + tx * 1.25}% 0`, transition: eased ? `mask-position 600ms ${EASE}, -webkit-mask-position 600ms ${EASE}` : "none" }}>{p.card.renderImg(p.card.backLit, "")}</div> : null}</div>
+        </Tag>
+        {/* the corner control sits on the card's corner, a little in front of it, so it moves with the card (and a touch more) */}
+        {p.corner ? <div style={{ position: "absolute", top: -13, right: -13, transform: "translateZ(24px)" }}>{p.corner(turning)}</div> : null}
+      </div>{p.flip ? <span id={desc} hidden>{CARD_DESC}</span> : null}
     </div>
     {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} />)}</div> : null}
   </div>;
@@ -516,9 +576,8 @@ function FrameCard(c: FrameCtx) {
   return <>
     <Shell>
       <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{c.card.views.length > 2 ? "Tilt for three views. Tap to flip." : "Tilt for two views. Tap to flip."}</div></Fade>
-      <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ position: "relative", opacity: c.focused ? 0 : 1 }}>
-        <CardSlot card={c.card} w={256} light flip lenticular />
-        <IconBtn icon="expand" label="Expand the card" on={expand} size={40} raised style={{ position: "absolute", top: -14, right: -14 }} />
+      <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ opacity: c.focused ? 0 : 1 }}>
+        <CardSlot card={c.card} w={256} light flip lenticular corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
       </div></Fade>
       <Fade d={800} ko><div style={{ display: "flex", gap: 8 }}>
         <PressBtn label="Share" icon="share" on={() => setSheet("share")} primary grow={1.5} />
@@ -541,6 +600,14 @@ function IconBtn(p: { icon: string; label: string; on: () => void; size?: number
       background: p.raised ? (hover ? "#FFFFFF" : "#F7F2EA") : (hover ? "rgba(26,26,31,0.08)" : "transparent"),
       boxShadow: p.raised ? "inset 0 0 0 1px rgba(26,26,31,0.14), 0 6px 16px rgba(26,26,31,0.2)" : "inset 0 0 0 1px rgba(26,26,31,0.32)",
       transform: press ? "scale(0.94)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms`, ...p.style }}><Icon d={p.icon} /></button>;
+}
+function CornerBtn(p: { label: string; on: () => void; hide?: boolean }) {
+  const [press, setPress] = useState(false); const [hover, setHover] = useState(false);
+  return <button data-interactive="1" aria-label={p.label} title={p.label} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }}
+    onPointerDown={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setPress(true); }} onPointerUp={() => setPress(false)} onPointerEnter={() => setHover(true)} onPointerLeave={() => { setPress(false); setHover(false); }}
+    style={{ all: "unset", boxSizing: "border-box", width: 28, height: 28, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#F7F2EA",
+      background: hover ? "rgba(26,26,31,0.94)" : "rgba(26,26,31,0.74)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.2), 0 4px 12px rgba(26,26,31,0.22)",
+      opacity: p.hide ? 0 : 1, pointerEvents: p.hide ? "none" : "auto", transform: `scale(${press ? 1.06 : hover ? 1.18 : 1})`, transition: `transform 240ms ${EASE}, background 160ms, opacity 180ms linear` }}><Icon d="expand" size={14} /></button>;
 }
 // ---- Share images, painted on canvas from the story's data (no page capture, so they look the same in every browser)
 type ShareImg = { name: string; url: string; file: File | null };
@@ -708,7 +775,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
   };
   return <div data-interactive="1" role="dialog" aria-modal="true" aria-label={`${verb} your Builder Wrapped`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
     <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
-    <div ref={panel} style={{ position: "absolute", left: 12, right: 12, bottom: 12, padding: 24, borderRadius: 32, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: on || p.reduced ? "none" : "translateY(40px)", opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
+    <div ref={panel} style={{ position: "absolute", ...(FMT.two ? { left: "50%", width: 440, marginLeft: -220, bottom: 24 } : { left: 12, right: 12, bottom: 12 }), padding: 24, borderRadius: 32, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: on || p.reduced ? "none" : "translateY(40px)", opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 40 }}><Label light>{verb}</Label><IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginRight: -8 }} /></div>
       <div style={{ ...TS.lead, fontSize: 24, lineHeight: "32px", color: INK.riso, marginTop: 4 }}>{`${verb} your card, or your whole year.`}</div>
       <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
@@ -805,11 +872,19 @@ const ALL_FRAMES: FrameOpt[] = [
 const FRAMES: FrameDef[] = ALL_FRAMES.filter((f: FrameOpt) => f.when !== false);
 const STORY_SCENES = FRAMES.map((f: FrameDef) => f.scene).filter((x: number, i: number, a: number[]) => a.indexOf(x) === i); // scene 6 (most touched) stays hidden: no audience data
 
-type ProtoProps = { card: CardSlotProps; fit?: "width" | "contain"; startFrame?: number; autoplay?: boolean; onFrame?: (i: number) => void };
+type ProtoProps = { card: CardSlotProps; fit?: "width" | "contain"; startFrame?: number; autoplay?: boolean; onFrame?: (i: number) => void; format?: string };
+function firstFmt(asked?: string): Fmt { let f = asked || ""; if (!f) { try { f = localStorage.getItem("bw-format") || ""; } catch (e) { f = ""; } } return (FMTS as string[]).includes(f) ? f as Fmt : "vertical"; }
+function FmtIcon(p: { f: Fmt; c: string }) {
+  return <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke={p.c} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
+    {p.f === "vertical" ? <rect x={4} y={1.5} width={6} height={11} rx={1.5} /> : p.f === "square" ? <rect x={2} y={2} width={10} height={10} rx={1.5} /> : <path d="M1.5 4.5v-3h3M9.5 1.5h3v3M12.5 9.5v3h-3M4.5 12.5h-3v-3" />}</svg>;
+}
 function BuilderWrappedStory(props: ProtoProps) {
   useFonts(); const reduced = useReduced();
   const [idx, setIdx] = useState(props.startFrame || 0); const [nonce, setNonce] = useState(0);
   const [scale, setScale] = useState(1);
+  const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
+  Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524));
+  useEffect(() => { try { localStorage.setItem("bw-format", fmt); } catch (e) { /* storage off */ } }, [fmt]);
   const outer = useRef<HTMLDivElement | null>(null); const stage = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
   const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, full screen
@@ -819,9 +894,11 @@ function BuilderWrappedStory(props: ProtoProps) {
   const api = useRef({ go, toggle });
   api.current.go = go; api.current.toggle = toggle;
   useEffect(() => { const w = window as unknown as { __bw?: { go: (n: number) => void; count: number; pause: (b: boolean) => void } }; w.__bw = { go: (n: number) => api.current.go(n), count: FRAMES.length, pause: (b: boolean) => { paused.current = b; } }; }, []);
-  // scale the 390x844 stage to its box
-  useEffect(() => { const el = outer.current; if (!el) return; const fit = () => { const w = el.clientWidth; const h = window.innerHeight; setScale(props.fit === "contain" ? Math.min(w / SW, h / SH, 1.4) : Math.min(1, w / SW)); }; fit();
-    const ro = new ResizeObserver(fit); ro.observe(el); window.addEventListener("resize", fit); return () => { ro.disconnect(); window.removeEventListener("resize", fit); }; }, []);
+  // scale the stage to its box: contained for Vertical and Square, filling the window for Full screen
+  useEffect(() => { const el = outer.current; if (!el) return; const fit = () => { const W = window.innerWidth, H = window.innerHeight; setWin((o: { w: number; h: number }) => (o.w === W && o.h === H ? o : { w: W, h: H }));
+      const L = layoutFor(fmt, W, H); const w = el.clientWidth || W;
+      setScale(L.fill ? (L.two ? H / L.h : W / L.w) : props.fit === "contain" ? Math.min(w / L.w, H / L.h, 1.4) : Math.min(1, w / L.w)); }; fit();
+    const ro = new ResizeObserver(fit); ro.observe(el); window.addEventListener("resize", fit); return () => { ro.disconnect(); window.removeEventListener("resize", fit); }; }, [fmt]);
   // background + progress loop
   useEffect(() => { const c = cv.current; if (!c) return; const e = createBgEngine(c, F_MONO, reduced); eng.current = e; e.setScene(FRAMES[idxRef.current].scene, null); if (idxRef.current === 0) e.setOv(0.12, 0.5, true);
     const fx = fxc.current ? createFx(fxc.current, F_MONO, reduced) : null; fxr.current = fx;
@@ -835,9 +912,8 @@ function BuilderWrappedStory(props: ProtoProps) {
       if (fx) fx.frame(t);
       const f = FRAMES[idxRef.current]; const can = props.autoplay !== false && !paused.current && !userPausedRef.current && f.dur > 0 && (!f.wait || unlocked.current);
       if (can) elapsed.current += dt * 1000;
-      const sceneI = STORY_SCENES.indexOf(f.scene); const inScene = FRAMES.filter((x: FrameDef) => x.scene === f.scene); const bi = inScene.indexOf(f);
       const fp = f.dur > 0 ? Math.min(1, elapsed.current / f.dur) : (f.wait && !unlocked.current ? 0 : 1);
-      fills.current.forEach((el: HTMLDivElement | null, i: number) => { if (!el) return; const v = i < sceneI ? 1 : i > sceneI ? 0 : (bi + fp) / inScene.length; el.style.width = `${v * 100}%`; });
+      fills.current.forEach((el: HTMLDivElement | null, i: number) => { if (!el) return; const v = i < idxRef.current ? 1 : i > idxRef.current ? 0 : fp; el.style.width = `${v * 100}%`; });
       if (can && elapsed.current >= f.dur) api.current.go(idxRef.current + 1);
       raf = requestAnimationFrame(loop); };
     raf = requestAnimationFrame(loop);
@@ -845,10 +921,10 @@ function BuilderWrappedStory(props: ProtoProps) {
     return () => { cancelAnimationFrame(raf); ro.disconnect(); }; }, [reduced]);
   // scene change: transition + knock-out rects for the overlay
   useEffect(() => { const e = eng.current; if (e) { e.setScene(FRAMES[idx].scene, SCENE_TRANS[FRAMES[idx].scene]); if (idx === 0) { e.setOv(0.12, 0.5, true); if (fxr.current) fxr.current.reset(); } }
-    const measure = () => { const s = stage.current; if (!s || !eng.current) return; const sr = s.getBoundingClientRect(); const k = sr.width / SW;
+    const measure = () => { const s = stage.current; if (!s || !eng.current) return; const sr = s.getBoundingClientRect(); const k = sr.width / FMT.w;
       const rects: number[][] = []; s.querySelectorAll("[data-ko]").forEach((n: Element) => { const r = n.getBoundingClientRect(); const ty = /translateY\(([-\d.]+)px\)/.exec((n as HTMLElement).style.transform); const dy = ty ? Number(ty[1]) : 0; // a Fade that hasn't risen yet sits lower than it will
         if (r.width > 0) rects.push([(r.left - sr.left) / k - 8, (r.top - sr.top) / k - dy - 8, r.width / k + 16, r.height / k + 16]); }); eng.current.setKo(rects); };
-    const ids = [200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [idx, scale]);
+    const ids = [200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [idx, scale, fmt]);
   useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
   const isInteractive = (t: EventTarget | null) => { let n = t as HTMLElement | null; while (n && n !== stage.current) { if (n.dataset && n.dataset.interactive) return true; n = n.parentElement; } return false; };
@@ -862,24 +938,30 @@ function BuilderWrappedStory(props: ProtoProps) {
     burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
   const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); }, expand: (r: DOMRect) => setFocus(r), focused: lifted };
-  return <div ref={outer} style={{ width: "100%", display: "flex", justifyContent: "center" }}>
-    <div style={{ width: SW * scale, height: SH * scale, position: "relative" }}>
+  const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length];
+  return <div ref={outer} style={FMT.fill ? { position: "fixed", inset: 0, overflow: "hidden" } : { width: "100%", display: "flex", justifyContent: "center" }}>
+    <div style={{ width: FMT.w * scale, height: FMT.h * scale, position: "relative" }}>
       <div ref={stage} role="region" aria-hidden={focus ? true : undefined} aria-label={`Builder Wrapped story, ${SCENE_NAME[f.scene]}: ${f.name}`} onPointerDown={onDown} onPointerUp={onUp}
-        style={{ position: "absolute", left: 0, top: 0, width: SW, height: SH, transform: `scale(${scale})`, transformOrigin: "0 0", borderRadius: 40, overflow: "hidden", background: INK.base, userSelect: "none", WebkitUserSelect: "none", touchAction: "manipulation", fontFamily: F_SANS }}>
+        style={{ position: "absolute", left: 0, top: 0, width: FMT.w, height: FMT.h, transform: `scale(${scale})`, transformOrigin: "0 0", borderRadius: FMT.fill ? 0 : 40, overflow: "hidden", background: INK.base, userSelect: "none", WebkitUserSelect: "none", touchAction: "manipulation", fontFamily: F_SANS }}>
         <canvas ref={cv} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
         <canvas ref={fxc} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
-        <div style={{ position: "absolute", left: 16, right: 16, top: 16, display: "flex", gap: 4 }}>
-          {STORY_SCENES.map((s: number, i: number) => <div key={s} style={{ flex: 1, height: 4, borderRadius: 2, background: light ? "rgba(26,26,31,0.16)" : "rgba(244,237,228,0.24)", overflow: "hidden" }}><div ref={(el: HTMLDivElement | null) => { fills.current[i] = el; }} style={{ height: 4, width: "0%", background: light ? INK.riso : INK.paper }} /></div>)}
+        <div aria-hidden="true" style={{ position: "absolute", left: 16, right: 16, top: 16, display: "flex", gap: 10 }}>
+          {STORY_SCENES.map((s: number) => { const k = FRAMES.filter((x: FrameDef) => x.scene === s).length;
+            return <div key={s} style={{ flex: `${k} 1 ${(k - 1) * 3}px`, minWidth: 0, display: "flex", gap: 3 }}>
+              {FRAMES.map((x: FrameDef, i: number) => x.scene !== s ? null : <div key={i} style={{ flex: 1, minWidth: 0, height: 4, borderRadius: 2, background: tint(s, light, light ? 0.22 : 0.3), overflow: "hidden" }}><div ref={(el: HTMLDivElement | null) => { fills.current[i] = el; }} style={{ height: 4, width: "0%", background: tint(s, light, 1) }} /></div>)}
+            </div>; })}
         </div>
-        <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, display: "flex", justifyContent: "space-between" }}>
-          <span style={{ ...TS.label, fontSize: 14, color: col(light, 0.92) }}>{SCENE_NAME[f.scene]}</span>
+        <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <button data-interactive="1" aria-label={`Format: ${FMT_NAME[fmt]}. Switch to ${FMT_NAME[nextFmt]}`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setFmt(nextFmt); }}
+              style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={fmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>
               <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">{userPaused ? <path d="M3 1.5 L10.5 6 L3 10.5 Z" fill={col(light, 0.92)} /> : <><rect x={2} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /><rect x={7} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /></>}</svg>
-            </button><BrandMark light={light} /></span>
+            </button></span>
         </div>
-        <div key={nonce} style={{ position: "absolute", inset: 0 }}>{f.render(ctx)}</div>
+        <div key={`${nonce}-${fmt}`} style={{ position: "absolute", inset: 0 }}>{f.render(ctx)}</div>
         <div aria-live="polite" style={SR}>{`${idx + 1} of ${FRAMES.length}. ${SCENE_NAME[f.scene]}: ${f.name}${userPaused ? ". Paused" : ""}`}</div>
       </div>
     </div>
