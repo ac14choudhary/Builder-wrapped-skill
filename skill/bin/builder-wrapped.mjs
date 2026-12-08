@@ -5,9 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanGit, guessLogin, findRepos } from "../scan/git.mjs";
+import { scanGit, guessLogins, loginFromEmail, findRepos } from "../scan/git.mjs";
 import { scanAI } from "../scan/ai.mjs";
-import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, openUrl, todayLocal } from "../scan/github.mjs";
+import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, ghUser as ghAccount, openUrl, todayLocal } from "../scan/github.mjs";
 import { derive, hideNames } from "../scan/derive.mjs";
 import { brief, applyWords, review } from "../scan/words.mjs";
 import { HOME, addDays, exists, longDate, run } from "../scan/util.mjs";
@@ -87,13 +87,13 @@ function handoff(w) {
 /** The plan to show before scanning: what it reads, the one network request, the window, names. */
 function plan(w, win) {
   const name = run("git", ["config", "--global", "user.name"]).trim();
-  const ghUser = run("gh", ["config", "get", "-h", "github.com", "user"]).trim();
+  const ghUser = ghAccount(); const known = flags.login ? String(flags.login) : loginFromEmail();
   const tools = aiHere().map((t) => t.name);
   const roots = flags.roots ? String(flags.roots) : "your home folder";
   return [
     `- Reads your git repos in ${roots} (${repoCount(w.checkouts)}) for your commits${name ? ` as ${name}` : ""}: dates, repo names, subjects and which kinds of files changed, plus project files like package.json to see where things run. Never code or diffs.`,
     tools.length ? `- Reads the activity logs ${and(tools)} keep here, for when you used them: times, counts and model names. It never copies a prompt or a reply.` : "- No AI tools' logs here, so the story leaves them out.",
-    `- GitHub, the only network request: ${ghUser ? `exact contribution counts from the GitHub CLI, signed in as ${ghUser}` : "your public contribution calendar, no sign-in (your username comes from your repos)"}. If the network is blocked here, it's skipped and the story counts commits.`,
+    flags.github === "off" ? "- GitHub: skipped, so the story counts commits." : `- GitHub, the only network requests: ${ghUser ? `exact counts from the GitHub CLI, signed in as ${ghUser}: contributions, pull requests, reviews and issues, private ones included` : `your public profile, no sign-in: the contribution calendar plus public pull requests, reviews and issues${known ? ` for ${known}` : " (your username comes from your repos)"}`}. If the network is blocked here, it's skipped and the story counts commits.`,
     `- Year: ${flags.year ? String(flags.year) : `the last 12 months, ${longDate(win.from)} to ${longDate(win.to)}`}.`,
     "- Names: repo names show as they are, and your top repo goes on the card. If any are private or client work, say \"hide names\" and they become Project A, B, C.",
     "- Then I write the story's words from your own commit subjects (six lyrics, the tour's titles, the card's line), open it in your browser and list those words for you to review. Nothing is uploaded.",
@@ -163,11 +163,16 @@ async function scan() {
     if (!token && devicePending()) { say("Not approved yet. Approve the code on github.com, then run this again."); process.exit(3); }
   }
   say(`Reading ${win.from} → ${win.to} on this computer…`);
-  const git = scanGit({ roots, dirs, ...win, login: flags.login });
-  const login = flags.login ? String(flags.login) : guessLogin(git.repos);
+  // Their GitHub login from what's already here: --login, the GitHub CLI's account, a noreply commit address, then the
+  // owners of their repos. Only a person has a contribution calendar, so an organization hands over to the next one.
+  const hint = flags.login ? String(flags.login) : ghAccount() || loginFromEmail();
+  const git = scanGit({ roots, dirs, ...win, login: hint });
+  const logins = [...new Set([hint, ...guessLogins(git.repos)].filter(Boolean))];
+  let login = logins[0] || null;
   const ai = scanAI(win);
-  if (!token && mode !== "off" && !(mode === "gh" || (mode === "auto" && ghReady()))) say(login ? `GitHub: reading the public contribution calendar of ${login} (--github off to skip).` : "GitHub: no username found in your repos; pass --login <username> to add your contribution calendar.");
-  const gh = await readGitHub({ mode: token ? "device" : mode, login, win, token });
+  if (!token && mode !== "off" && !(mode === "gh" || (mode === "auto" && ghReady()))) say(login ? `GitHub: reading ${login}'s public profile: contribution calendar, pull requests, reviews and issues (--github off to skip).` : "GitHub: no username found in your repos; pass --login <username> to add your contribution calendar.");
+  let gh = await readGitHub({ mode: token ? "device" : mode, login, win, token });
+  for (const next of logins.slice(1, 4)) { if (gh.source !== "none" || !/organization/.test(gh.reason || "")) break; say(`GitHub: ${login} is an organization; trying ${next}.`); login = next; gh = await readGitHub({ mode, login, win }); }
   token = null;
   if (!git.mine.length && !(gh.days && Object.keys(gh.days).length)) { say(here.thin ? "No commits of yours found, and there's almost nothing on this computer. If your code lives on another computer, run Builder Wrapped there; otherwise try --roots with the folders you keep code in." : "No commits of yours found in that window. Try --roots with the folders you keep code in, or --year."); process.exit(1); }
   const name = String(flags.name || (git.identity.name || os.userInfo().username).split(/\s+/)[0]);

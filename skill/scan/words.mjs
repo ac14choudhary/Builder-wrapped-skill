@@ -50,7 +50,8 @@ export function brief(w) {
   if (s.top5.length) L.push(`- Flagship: ${s.flagship.name}, ${s.flagship.share}% of commits. Top repos: ${s.top5.map(([r, n]) => `${r} ${n}`).join(" · ")}.`);
   if (s.newRepos) L.push(`- New repos: the first was ${s.firstNew}${s.lastNew && s.lastNew !== s.firstNew ? `, the last ${s.lastNew}` : ""}.`);
   if (s.surfaces.length) L.push(`- Ships to: ${s.surfaces.join(", ")}.${s.langs.length ? ` Languages, by commits: ${s.langs.map(([l, n]) => `${l} ${n}`).join(" · ")}.` : ""}`);
-  L.push(`- Rhythm: busiest day ${s.busiest.date} (${s.busiest.n} commits); longest streak ${s.streak.n} days${s.streak.n > 1 ? `, ${s.streak.from} to ${s.streak.to}` : ""}; peak hour ${clock(s.peakHour)}; ${s.late.share}% after 10 PM; ${s.weekendShare}% on weekends; ${DAYS[s.topDay]} is the busiest weekday.`);
+  if (s.github) L.push(`- On GitHub: ${s.github.title} ${s.github.rows.map(([l, v]) => `${l}: ${num(v)}`).join(" · ")}.${s.github.sub ? ` ${s.github.sub}` : ""}`);
+  L.push(`- Rhythm: busiest day ${s.busiest.date} (${s.busiest.n} commit${s.busiest.n === 1 ? "" : "s"}); longest streak ${s.streak.n} days${s.streak.n > 1 ? `, ${s.streak.from} to ${s.streak.to}` : ""}; peak hour ${clock(s.peakHour)}; ${s.late.share}% after 10 PM; ${s.weekendShare}% on weekends; ${DAYS[s.topDay]} is the busiest weekday.`);
   const tools = (s.aiTools || []).map((t) => `${t.name} on ${t.days} days`);
   if (tools.length || s.coAuthored) L.push(`- Built with: ${[tools.join(", "), s.coAuthored ? `${num(s.coAuthored)} commits co-written with agents (${(s.agentsBy || []).map(([a, n]) => `${a} ${n}`).join(", ")})` : ""].filter(Boolean).join("; ")}.`);
   if (s.verbs && s.verbs.length) L.push(`- Their words: favourite first verb "${s.verbs[0][0]}"${s.topWord ? `, word of the year "${s.topWord}" (${s.topWordCount} commits)` : ""}.`);

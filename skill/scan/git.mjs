@@ -157,11 +157,17 @@ export function scanGit({ roots, dirs: found, from, to, login }) {
   return { repos, mine: mine.sort((a, b) => a.ms - b.ms), agentCommits, others, history, identity: { name: gName, emails: emails.size }, checkouts: dirs.length };
 }
 
-/** The GitHub login most of the person's repos point at, to read their public contribution calendar. */
-export function guessLogin(repos) {
+/** The GitHub logins the person's repos point at, most commits first: candidates for their public contribution calendar. */
+export function guessLogins(repos) {
   const owners = {};
   for (const r of Object.values(repos)) if (r.github && r.owner) owners[r.owner] = (owners[r.owner] || 0) + r.commits;
-  return Object.entries(owners).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return Object.entries(owners).sort((a, b) => b[1] - a[1]).map(([o]) => o);
+}
+export const guessLogin = (repos) => guessLogins(repos)[0] || null;
+/** The login in a GitHub noreply address (12345+name@users.noreply.github.com), if git commits with one. */
+export function loginFromEmail() {
+  const m = /^(?:\d+\+)?([a-z\d](?:[a-z\d-]*[a-z\d])?)@users\.noreply\.github\.com$/i.exec(run("git", ["config", "--global", "user.email"]).trim());
+  return m ? m[1] : null;
 }
 
 export const gitAvailable = () => exists("/usr/bin/git") || !!run("git", ["--version"]);

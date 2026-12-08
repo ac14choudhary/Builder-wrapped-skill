@@ -10,7 +10,7 @@ You turn a person's year of building into a story (about 24 tap-through frames) 
 ## What the scan reads, and what it never does
 
 - **Reads:** git commit metadata in their repos (dates, repo names, commit subjects, which files changed, co-author lines), project config files (`package.json`, Xcode projects, manifests) to see where things run, and the activity logs that Claude Code, Codex, Cursor, GitHub Copilot and Gemini CLI keep (timestamps, session counts, folder and model names).
-- **Never:** reads source code or diffs, copies a prompt or a reply, sends anything anywhere. The only network request is to GitHub, after the person says go: their public contribution calendar, or exact counts through a sign-in they approve.
+- **Never:** reads source code or diffs, copies a prompt or a reply, sends anything anywhere. The only network requests go to GitHub, after the person says go: their public profile (contribution calendar, pull requests, reviews and issues), or exact counts through a sign-in they approve.
 - **Writes:** `out/` in this folder: `wrapped.json` (the numbers and words), `brief.md` (what you write the words from), and `index.html` with its data file, a page that opens straight from disk. You write `words.json`.
 
 ## Steps
@@ -25,7 +25,7 @@ Keep the run light on their plan: everything you need is in this file and in wha
    - `where: local`: go on.
 2. **Tell them the plan in one message, then wait for their go.** Preflight prints the plan with this computer's details; put it in your own words, briefly:
    - what it reads (their repos in the home folder, the AI tools whose logs are here) and never does;
-   - GitHub, the one network request: exact counts from the GitHub CLI if they're signed in to it, otherwise their public contribution calendar, with no sign-in;
+   - GitHub, the only network requests: exact counts from the GitHub CLI if they're signed in to it (contributions, pull requests, reviews and issues, private ones included), otherwise their public profile with no sign-in (the contribution calendar plus public pull requests, reviews and issues). It's on by default, because it fills in work from other computers; leave it on unless they ask;
    - the window: the last 12 months;
    - names: repo names show as they are, and the top repo goes on the card; "hide names" turns them into Project A, B, C;
    - then you write their year's lines from their own commit subjects and open the story.
@@ -37,7 +37,7 @@ Keep the run light on their plan: everything you need is in this file and in wha
    - Tour titles are short, like a gig poster's ("Opening night", "Sound check"); the line says what happened that day, in their terms.
    - The flavor line is a trading card's italic line: specific to their year, playful, true.
    - Leave out client names, people's names, secrets and anything unkind.
-5. **Render:** `node bin/builder-wrapped.mjs render`. It applies your words, keeps each line inside its frame (a line that wouldn't fit keeps the old text, with a note), prints the story's words and the repo names that show, and opens the page. If it printed notes, fix those lines in `words.json` and render again. Tell them how to use the page: tap the right side or press → to go on, the left side or ← to go back, hold to pause; the last frame has Save (the card as a PNG) and Share (copies a line of text).
+5. **Render:** `node bin/builder-wrapped.mjs render`. It applies your words, keeps each line inside its frame (a line that wouldn't fit keeps the old text, with a note), prints the story's words and the repo names that show, and opens the page. If it printed notes, fix those lines in `words.json` and render again. Tell them how to use the page: tap the right side or press → to go on, the left side or ← to go back, hold to pause; the last frame ends on actions: Share and Save each offer the card alone or the whole Wrapped on one page, as images that carry the link to make your own (Share opens the system share sheet where the browser has one; otherwise it saves the image and copies a caption with the link), and the button on the card's corner opens it full screen.
 6. **Report, so they can review it at a glance:** their builder type and three headline numbers; the words as render printed them, numbered, with a line on why you chose them; and the repo names that show, naming the one on the card. Unless they already chose hide names, add that if any are private or client work they can say "hide names" before they save or share: then re-run the scan with `--hide-names`, write the words again from the new brief, and render. Add the scan's tips (for example raising Claude Code's `cleanupPeriodDays` so next year is complete) and any repos on GitHub but not on this computer (cloning them and running again adds them). End with "Tell me any words to change." For a change, edit `words.json` and render again; no new scan.
 
 ## Signing in to GitHub through the harness

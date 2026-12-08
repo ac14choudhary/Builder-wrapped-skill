@@ -42,6 +42,16 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   const byDay = {}, hours = Array(24).fill(0), wk = Array(7).fill(0), byRepo = {}, byMonth = {};
   for (const c of C) { byDay[c.date] = (byDay[c.date] || 0) + 1; hours[c.hour]++; wk[c.weekday]++; byRepo[c.repo] = (byRepo[c.repo] || 0) + 1; byMonth[c.month] = (byMonth[c.month] || 0) + 1; }
   const useGH = gh && gh.days && Object.keys(gh.days).length > 0;
+  // GitHub beyond the calendar: pull requests, reviews and issues (exact with a sign-in; public ones without)
+  const kinds = gh && gh.kinds;
+  const ghRows = kinds ? [["Pull requests", kinds.pullRequests], ["Merged", kinds.merged], ["Reviews", kinds.reviews], ["Issues", kinds.issues]].filter(([, v]) => typeof v === "number" && v > 0) : [];
+  // a frame of its own only when it's a real part of their year: a handful of pull requests, reviews or issues
+  const ghTotal = kinds ? (kinds.pullRequests || 0) + (kinds.reviews || 0) + (kinds.issues || 0) : 0;
+  const ghBig = ghRows.filter(([l]) => l !== "Merged").sort((a, b) => b[1] - a[1])[0];
+  const ghStory = ghRows.length >= 2 && ghTotal >= 5 && ghBig ? {
+    title: kinds.pullRequests >= 3 && kinds.merged ? `${fmt(kinds.merged)} of ${fmt(kinds.pullRequests)} pull requests merged.` : `${fmt(ghBig[1])} ${ghBig[0].toLowerCase().replace(/s$/, ghBig[1] === 1 ? "" : "s")}.`,
+    rows: ghRows, sub: kinds.private > 0 ? `Plus ${fmt(kinds.private)} private contributions.` : kinds.publicOnly ? "Counted from public repos." : "",
+  } : null;
   const unit = useGH ? "contributions" : "commits";
   const series = useGH ? gh.days : { ...git.history, ...byDay };
   const total = (from, to) => { let s = 0; for (const [d, v] of Object.entries(series)) if (d >= from && d <= to) s += v; return s; };
@@ -238,6 +248,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     langMonths, ridgeKeys: langTop.map(([l]) => l), ridgeLabels, ridgeLine, ridgeSub,
     aiTools, aiTitle: aiTools.length === 1 ? `${aiTools[0].name} was in the room.` : `${Word(aiTools.length)} AI tools in the room.`,
     aiSub: aiTools[0] ? `${aiTools[0].name}: ${fmt(aiTools[0].events)} ${aiTools[0].unit} on ${aiTools[0].days} days.` : "",
+    github: ghStory,
     archetype, archetypeStats: [roleStat, rhythmStat], weekendShare,
     cardTitle: `${archetype.join(" ")}, No. ${String(serialNo).padStart(4, "0")}`,
     share: `My ${year} Builder Wrapped: ${archetype.join(" ")}. ${fmt(headline)} ${unit}, ${roleStat[0]} ${roleStat[1]}.`,

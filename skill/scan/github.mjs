@@ -30,7 +30,9 @@ async function get(url, opts = {}) {
 async function publicCalendar(login, win) {
   const now = new Date().getUTCFullYear();
   let created = Number(win.from.slice(0, 4)) - 6;
-  try { const u = await (await get(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers: { Accept: "application/vnd.github+json" } })).json(); created = Number(String(u.created_at).slice(0, 4)) || created; } catch { /* keep the guess */ }
+  let u = null;
+  try { u = await (await get(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers: { Accept: "application/vnd.github+json" } })).json(); created = Number(String(u.created_at).slice(0, 4)) || created; } catch { /* keep the guess */ }
+  if (u && u.type === "Organization") throw new Error(`${login} is an organization, not a person`);
   const years = [];
   for (let y = Math.max(created, now - 15); y <= now; y++) years.push(y);
   const days = {};
@@ -39,6 +41,15 @@ async function publicCalendar(login, win) {
     for (const [d, n] of Object.entries(parseCalendar(html))) if (d.startsWith(String(y))) days[d] = n;
   }));
   return { login, days };
+}
+// Public pull requests, reviews and issues in the window, from GitHub's search: no sign-in, public repos only.
+async function publicKinds(login, win) {
+  const range = `${win.from}..${win.to}`;
+  const count = async (q) => { try { const j = await (await get(`https://api.github.com/search/issues?per_page=1&q=${encodeURIComponent(q)}`, { headers: { Accept: "application/vnd.github+json" } })).json(); return typeof j.total_count === "number" ? j.total_count : null; } catch { return null; } };
+  const [pullRequests, merged, reviews, issues] = await Promise.all([
+    count(`type:pr author:${login} created:${range}`), count(`type:pr author:${login} is:merged merged:${range}`),
+    count(`type:pr reviewed-by:${login} -author:${login} created:${range}`), count(`type:issue author:${login} created:${range}`)]);
+  return [pullRequests, merged, reviews, issues].some((n) => n != null) ? { pullRequests, merged, reviews, issues, publicOnly: true } : null;
 }
 
 // ---------- GraphQL, through gh or a device-flow token
@@ -111,6 +122,8 @@ export async function devicePoll(maxWaitMs = 60000) {
 }
 export const devicePending = () => fs.existsSync(STATE_FILE);
 export const ghReady = () => ok("gh", ["auth", "status"]);
+/** The account the GitHub CLI is set up for, read from its config (no token, no network). */
+export const ghUser = () => run("gh", ["config", "get", "-h", "github.com", "user"]).trim() || null;
 
 /**
  * mode: auto | gh | device | public | off. Returns { source, login, days, kinds?, repos? } or { source: "none", reason }.
@@ -122,7 +135,7 @@ export async function readGitHub({ mode = "auto", login, win, token }) {
     if (token) return { source: "sign-in", ...(await viaGraphQL((q, v) => tokenQuery(token, q, v), win)) };
     if ((mode === "gh" || mode === "auto") && ghReady()) return { source: "gh", ...(await viaGraphQL(async (q, v) => ghQuery(q, v), win)) };
     if (mode === "gh") return { source: "none", reason: "gh is not installed or not signed in (run: gh auth login)" };
-    if ((mode === "public" || mode === "auto") && login) return { source: "public calendar", ...(await publicCalendar(login, win)) };
+    if ((mode === "public" || mode === "auto") && login) { const [cal, kinds] = await Promise.all([publicCalendar(login, win), publicKinds(login, win)]); return { source: "public calendar", ...cal, ...(kinds ? { kinds } : {}) }; }
     return { source: "none", reason: login ? "no GitHub source chosen" : "no GitHub username found in your repos (pass --login <username>)" };
   } catch (e) {
     log(`  GitHub: ${e.message}`);

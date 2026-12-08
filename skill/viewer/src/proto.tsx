@@ -84,7 +84,7 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
 }
 
 type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
-type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean };
+type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean };
 type CardSlotProps = { front: string; views: string[]; back: string; renderImg: (src: string, alt: string) => ReactNode };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
 // Display text is drawn for short words. A long name, repo or role shrinks until it fits the column: on one line
@@ -219,6 +219,19 @@ function MonthCol(p: { v: number; max: number; h: number; w: number; d: number; 
   return <div style={{ display: "flex", alignItems: "flex-end", height: p.h, width: p.w }}>
     <div style={{ width: p.w, borderRadius: p.w / 2, background: p.hot ? INK.ember : p.surge ? "rgba(255,107,61,0.56)" : "rgba(244,237,228,0.5)", height: on ? Math.max(p.w * 0.4, (p.v / p.max) * (p.h - 28)) : 4, transition: `height 900ms ${EASE}` }} />
   </div>;
+}
+// GitHub beyond the calendar: pull requests, reviews and issues, when they were a real part of the year
+function FrameGitHub(c: FrameCtx) {
+  const G = D.github; const mx = Math.max(1, ...G.rows.map((r: [string, number]) => r[1]));
+  return <Shell>
+    <Fade d={100} ko><Label>{`On GitHub · ${String(D.glow.label).split(" · ").slice(1).join(" · ") || D.year}`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{G.title}</div></Fade>
+    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
+      {G.rows.map(([l, v]: [string, number], i: number) => <Fade key={l} d={400 + i * 140} y={16}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{l}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
+        <Bar v={v} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
+    </div>
+    <Fade d={1300} ko><div style={{ ...TS.body, color: col(false, 0.92), minHeight: 28 }}>{G.sub}</div></Fade>
+  </Shell>;
 }
 // ---------- 2 · Shipped
 function FrameSurfaces(c: FrameCtx) {
@@ -432,7 +445,8 @@ function FrameArchetype(c: FrameCtx) {
 const CARD_ALT = `${BWD.card.xp} XP. ${BWD.card.moves.map((m: { name: string; text: string; value: string }) => `${m.name}: ${m.text}, ${m.value}`).join(". ")}. Weakness: ${BWD.card.weakness.join(", ")}.`;
 const CARD_DESC = `${D.archetype.join(" ")} card. ${CARD_ALT}`;
 const VIEW_NAMES = (n: number) => (n > 2 ? ["idle", "morph", "stats"] : ["idle", "stats"]);
-function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean }) {
+function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string }) {
+  const desc = p.descId || "bw-card-desc";
   const [tilt, setTilt] = useState<[number, number]>([0, 0]); const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false);
   const touched = useRef(false); const [float, setFloat] = useState(0);
   useEffect(() => { if (!p.lenticular) return undefined; let raf = 0; const t0 = performance.now();
@@ -445,16 +459,16 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   const Tag = (p.flip ? "button" : "div") as "button";
   return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
-      <Tag data-interactive="1" data-ko="1" {...(p.flip ? { "aria-label": flipped ? "Show card front" : "Flip card to the back", "aria-describedby": "bw-card-desc" } : { role: "img", "aria-label": CARD_DESC })}
+      <Tag data-interactive="1" data-ko="1" {...(p.flip ? { "aria-label": flipped ? "Show card front" : "Flip card to the back", "aria-describedby": desc } : { role: "img", "aria-label": CARD_DESC })}
         onPointerMove={(e: { currentTarget: HTMLButtonElement; clientX: number; clientY: number }) => { touched.current = true; const r = e.currentTarget.getBoundingClientRect(); setTilt([((e.clientX - r.left) / r.width - 0.5) * 16, -((e.clientY - r.top) / r.height - 0.5) * 16]); }}
         onPointerLeave={() => { touched.current = false; setTilt([0, 0]); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
         onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.flip) setFlipped(!flipped); }}
         style={{ all: "unset", display: "block", cursor: p.flip ? "pointer" : "default", width: p.w, height: h, position: "relative", transformStyle: "preserve-3d", transform: `scale(${press ? 0.96 : 1}) rotateY(${tx + (flipped ? 180 : 0)}deg) rotateX(${ty}deg)`, transition: touched.current || !p.lenticular ? `transform 600ms ${EASE}` : "none" }}>
         <div style={face}>{(p.lenticular ? p.card.views : [p.card.front]).map((src: string, i: number) => <div key={src} style={{ position: "absolute", inset: 0, opacity: i === vi ? 1 : 0, transition: "opacity 160ms linear" }}>{p.card.renderImg(src, `${D.archetype.join(" ")} card, ${p.lenticular ? VIEW_NAMES(n)[i] + " view" : "front"}`)}</div>)}</div>
         <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}</div>
-      </Tag>{p.flip ? <span id="bw-card-desc" hidden>{CARD_DESC}</span> : null}
+      </Tag>{p.flip ? <span id={desc} hidden>{CARD_DESC}</span> : null}
     </div>
-    {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? INK.riso : "rgba(26,26,31,0.2)", transition: "background 160ms" }} />)}</div> : null}
+    {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} />)}</div> : null}
   </div>;
 }
 function FrameCardReveal(c: FrameCtx) {
@@ -464,26 +478,287 @@ function FrameCardReveal(c: FrameCtx) {
     <Fade d={1000} ko><Label>Tilt it · tap to keep going</Label></Fade>
   </Shell>;
 }
-// ---------- 9 · Card (save / share / replay)
-function FrameCard(c: FrameCtx) {
-  const [toast, setToast] = useState("");
-  const say = (s: string) => { setToast(s); window.setTimeout(() => setToast(""), 1800); };
-  const save = () => { try { const a = document.createElement("a"); a.href = c.card.front; a.download = `builder-wrapped-${D.year}-card.png`; document.body.appendChild(a); a.click(); a.remove(); say("Saved card"); } catch (e) { say("Save is not available here"); } };
-  const share = () => { const text: string = D.share;
-    const nav = navigator as Navigator & { share?: (d: { text: string }) => Promise<void> };
-    if (nav.share) nav.share({ text }).catch(() => undefined); else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => say("Copied to clipboard"), () => say("Share is not available here")); else say("Share is not available here"); };
-  const btn = (label: string, on: () => void, primary?: boolean) => <PressBtn label={label} on={on} primary={primary} />;
-  return <Shell>
-    <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{c.card.views.length > 2 ? "Tilt for three views. Tap to flip." : "Tilt for two views. Tap to flip."}</div></Fade>
-    <Fade d={300} y={48} style={{ alignSelf: "center" }}><CardSlot card={c.card} w={256} light flip lenticular /></Fade>
-    <Fade d={800} ko><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{btn("Save", save, true)}{btn("Share", share)}{btn("Replay", c.replay)}</div>
-      <div role="status" style={{ ...TS.label, color: "rgba(26,26,31,0.8)", height: 16, marginTop: 16 }}>{toast}</div></Fade>
-  </Shell>;
+// ---------- 9 · Card (expand / share / save / replay)
+// The card is the keepsake, so the frame ends on actions. Share and Save each offer the card alone or the whole Wrapped
+// on one page: images painted from the story's data with the link to make your own printed on them, so it travels with
+// the picture wherever it's posted. The corner button lifts the card to fill the screen over a blur of everything else.
+const REPO_URL = "https://github.com/ac14choudhary/Builder-wrapped-skill";
+const REPO_SHOW = "github.com/ac14choudhary/Builder-wrapped-skill";
+const CAPTION = `${D.share}\nMake your own: ${REPO_URL}`;
+const MODAL = { current: null as null | (() => void) }; // an open sheet or the full-screen card: Escape closes it and the story's keys wait
+const ICON: Record<string, string> = {
+  share: "M8 9.5V2.2M5.2 5 8 2.2 10.8 5M3.5 8.5V13h9V8.5",
+  save: "M8 2.2v7.5M5.2 6.9 8 9.7l2.8-2.8M3.5 13h9",
+  replay: "M3.3 8a4.7 4.7 0 1 0 1.4-3.3M3.3 2.6v2.8h2.8",
+  expand: "M9.6 2.6h3.8v3.8M13.4 2.6 9.3 6.7M6.4 13.4H2.6V9.6M2.6 13.4l4.1-4.1",
+  close: "M4 4l8 8M12 4l-8 8",
+  link: "M6.9 9.1l2.2-2.2M7.6 4.4l.9-.9a2.5 2.5 0 0 1 3.5 3.5l-.9.9M8.4 11.6l-.9.9A2.5 2.5 0 0 1 4 9l.9-.9",
+};
+function Icon(p: { d: string; size?: number }) {
+  const s = p.size || 16;
+  return <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: "none", display: "block" }}><path d={ICON[p.d]} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
-function PressBtn(p: { label: string; on: () => void; primary?: boolean }) {
+// Tab stays inside an open sheet or the full-screen card
+function trapTab(root: HTMLElement | null, e: { key: string; shiftKey: boolean; preventDefault: () => void }) {
+  if (e.key !== "Tab" || !root) return;
+  const f = Array.from(root.querySelectorAll("button:not([disabled])")) as HTMLElement[]; if (!f.length) return;
+  const i = f.indexOf(document.activeElement as HTMLElement); e.preventDefault();
+  f[e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i + 1) % f.length].focus();
+}
+function FrameCard(c: FrameCtx) {
+  const [toast, setToast] = useState(""); const [sheet, setSheet] = useState<null | "share" | "save">(null);
+  const set = useShareSet(c.card); const slot = useRef<HTMLDivElement | null>(null); const tid = useRef(0);
+  const say = (s: string) => { setToast(s); window.clearTimeout(tid.current); tid.current = window.setTimeout(() => setToast(""), 2600); };
+  const expand = () => { const el = slot.current && slot.current.querySelector("[data-card-slot]"); if (el) c.expand(el.getBoundingClientRect()); };
+  return <>
+    <Shell>
+      <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{c.card.views.length > 2 ? "Tilt for three views. Tap to flip." : "Tilt for two views. Tap to flip."}</div></Fade>
+      <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ position: "relative", opacity: c.focused ? 0 : 1 }}>
+        <CardSlot card={c.card} w={256} light flip lenticular />
+        <IconBtn icon="expand" label="Expand the card" on={expand} size={40} raised style={{ position: "absolute", top: -14, right: -14 }} />
+      </div></Fade>
+      <Fade d={800} ko><div style={{ display: "flex", gap: 8 }}>
+        <PressBtn label="Share" icon="share" on={() => setSheet("share")} primary grow={1.5} />
+        <PressBtn label="Save" icon="save" on={() => setSheet("save")} />
+        <IconBtn icon="replay" label="Replay the story" on={c.replay} /></div>
+        <div role="status" style={{ ...TS.label, color: "rgba(26,26,31,0.8)", height: 16, marginTop: 16 }}>{toast}</div></Fade>
+    </Shell>
+    {sheet ? <ShareSheet mode={sheet} set={set} reduced={c.reduced} say={say} onClose={() => setSheet(null)} /> : null}
+  </>;
+}
+function PressBtn(p: { label: string; on: () => void; primary?: boolean; icon?: string; grow?: number }) {
   const [press, setPress] = useState(false); const [hover, setHover] = useState(false);
   return <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)} onPointerEnter={() => setHover(true)} onPointerLeave={() => { setPress(false); setHover(false); }}
-    style={{ ...TS.label, flex: 1, height: 48, borderRadius: 24, border: p.primary ? "none" : "1px solid rgba(26,26,31,0.32)", background: p.primary ? (hover ? "#2A2A31" : INK.riso) : (hover ? "rgba(26,26,31,0.08)" : "transparent"), color: p.primary ? "#F4EFE6" : INK.riso, cursor: "pointer", transform: press ? "scale(0.96)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms` }}>{p.label}</button>;
+    style={{ ...TS.label, flex: p.grow || 1, minWidth: 0, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: p.primary ? "none" : "1px solid rgba(26,26,31,0.32)", background: p.primary ? (hover ? "#2A2A31" : INK.riso) : (hover ? "rgba(26,26,31,0.08)" : "transparent"), color: p.primary ? "#F4EFE6" : INK.riso, cursor: "pointer", transform: press ? "scale(0.96)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms` }}>{p.icon ? <Icon d={p.icon} /> : null}{p.label}</button>;
+}
+function IconBtn(p: { icon: string; label: string; on: () => void; size?: number; raised?: boolean; style?: CSSProperties }) {
+  const [press, setPress] = useState(false); const [hover, setHover] = useState(false); const s = p.size || 48;
+  return <button data-interactive="1" aria-label={p.label} title={p.label} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)} onPointerEnter={() => setHover(true)} onPointerLeave={() => { setPress(false); setHover(false); }}
+    style={{ all: "unset", boxSizing: "border-box", width: s, height: s, flex: "none", borderRadius: s / 2, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.riso,
+      background: p.raised ? (hover ? "#FFFFFF" : "#F7F2EA") : (hover ? "rgba(26,26,31,0.08)" : "transparent"),
+      boxShadow: p.raised ? "inset 0 0 0 1px rgba(26,26,31,0.14), 0 6px 16px rgba(26,26,31,0.2)" : "inset 0 0 0 1px rgba(26,26,31,0.32)",
+      transform: press ? "scale(0.94)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms`, ...p.style }}><Icon d={p.icon} /></button>;
+}
+// ---- Share images, painted on canvas from the story's data (no page capture, so they look the same in every browser)
+type ShareImg = { name: string; url: string; file: File | null };
+type ShareSet = { card: ShareImg; wrapped: ShareImg };
+type Glow3 = { c: number[]; x: number; y: number; r: number; a: number };
+type Painter = { g: CanvasRenderingContext2D; ops: (() => void)[]; ko: number[][] };
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const PSANS = (w: number, px: number) => `${w} ${px}px ${F_SANS}`;
+const PMONO = (px: number) => `500 ${px}px ${F_MONO}`;
+function painter(W: number, H: number): [HTMLCanvasElement, Painter] {
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  return [cv, { g: cv.getContext("2d") as CanvasRenderingContext2D, ops: [], ko: [] }];
+}
+// The story's Bayer field at the share size: square dots on a grid, one threshold per cell. Words and the card keep a
+// clearing of their own, as the story's knock-outs do: no strip through the field, no scrim behind the text.
+function ditherField(P: Painter, W: number, H: number, glows: Glow3[], pitch: number, dot: number) {
+  const g = P.g;
+  for (let j = 0, y = 0; y < H; j++, y += pitch) for (let i = 0, x = 0; x < W; i++, x += pitch) {
+    const cx = x + pitch / 2, cy = y + pitch / 2;
+    if (P.ko.some((k: number[]) => cx > k[0] && cx < k[0] + k[2] && cy > k[1] && cy < k[1] + k[3])) continue;
+    let v = 0; let c: number[] | null = null;
+    for (const gl of glows) { const dx = (cx - gl.x) / gl.r, dy = (cy - gl.y) / gl.r; const e = gl.a * Math.exp(-2.4 * (dx * dx + dy * dy)); if (e > v) { v = e; c = gl.c; } }
+    if (c && v > (BAYER4[(j % 4) * 4 + (i % 4)] + 0.5) / 16) { g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillRect(x + (pitch - dot) / 2, y + (pitch - dot) / 2, dot, dot); }
+  }
+}
+// One line at baseline y, with its clearing. Mono labels are spaced by hand: canvas letter-spacing isn't in every browser yet.
+function put(P: Painter, s: string, x: number, y: number, font: string, px: number, color: string, o: { ls?: number; right?: boolean; pad?: number } = {}): number {
+  const g = P.g; g.font = font; const ls = (o.ls || 0) * px; const chars = Array.from(s);
+  const w = ls ? chars.reduce((a: number, ch: string) => a + g.measureText(ch).width, 0) + ls * Math.max(0, chars.length - 1) : g.measureText(s).width;
+  const x0 = o.right ? x - w : x; const pad = o.pad == null ? Math.max(14, px * 0.4) : o.pad;
+  P.ko.push([x0 - pad, y - px * 0.92 - pad, w + pad * 2, px * 1.18 + pad * 2]);
+  P.ops.push(() => { g.font = font; g.fillStyle = color; g.textBaseline = "alphabetic"; g.textAlign = "left";
+    if (!ls) { g.fillText(s, x0, y); return; } let xx = x0; for (const ch of chars) { g.fillText(ch, xx, y); xx += g.measureText(ch).width + ls; } });
+  return w;
+}
+function wrapTo(g: CanvasRenderingContext2D, s: string, font: string, max: number): string[] {
+  g.font = font; const out: string[] = []; let cur = "";
+  for (const w of s.split(/\s+/)) { const t = cur ? `${cur} ${w}` : w; if (!cur || g.measureText(t).width <= max) cur = t; else { out.push(cur); cur = w; } }
+  if (cur) out.push(cur); return out;
+}
+// the largest size from px down to min that keeps s within `lines` lines of max (cut after that)
+function fitText(g: CanvasRenderingContext2D, s: string, weight: number, px: number, max: number, lines: number, min: number): [number, string[]] {
+  for (let f = px; f > min; f -= 2) { const l = wrapTo(g, s, PSANS(weight, f), max); if (l.length <= lines) return [f, l]; }
+  return [min, wrapTo(g, s, PSANS(weight, min), max).slice(0, lines)];
+}
+function fitMono(g: CanvasRenderingContext2D, s: string, px: number, max: number): number { // a spaced mono label's size on one line
+  for (let f = px; f > 14; f -= 1) { g.font = PMONO(f); if (g.measureText(s).width + s.length * 0.08 * f <= max) return f; }
+  return 14;
+}
+function fitOne(g: CanvasRenderingContext2D, s: string, weight: number, px: number, max: number): number {
+  g.font = PSANS(weight, px); return Math.min(px, Math.floor(px * max / Math.max(1, g.measureText(s).width)));
+}
+function brandGlyph(P: Painter, x: number, y: number, size: number, rgb: string) { // the chrome's 3×3 Bayer mark
+  const order = [0, 5, 2, 7, 4, 1, 3, 8, 6]; const q = size / 11;
+  P.ko.push([x - 14, y - 14, size + 28, size + 28]);
+  P.ops.push(() => order.forEach((o: number, k: number) => { P.g.fillStyle = o === 4 ? INK.ember : `rgba(${rgb},${0.35 + o * 0.08})`; P.g.fillRect(x + (k % 3) * 4 * q, y + Math.floor(k / 3) * 4 * q, 3 * q, 3 * q); }));
+}
+function drawCard(P: Painter, img: HTMLImageElement, x: number, y: number, w: number, light: boolean, rot = 0) {
+  const h = w * 1008 / 720; const pad = 36;
+  P.ko.push([x - pad, y - pad, w + pad * 2, h + pad * 2 + 24]);
+  P.ops.push(() => { const g = P.g; g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(rot);
+    if (light) { g.shadowColor = "rgba(26,26,31,0.5)"; g.shadowBlur = 3; g.drawImage(img, -w / 2, -h / 2, w, h); }
+    g.shadowColor = light ? "rgba(26,26,31,0.24)" : "rgba(0,0,0,0.55)"; g.shadowBlur = 72; g.shadowOffsetY = 32; g.drawImage(img, -w / 2, -h / 2, w, h); g.restore(); });
+}
+function finish(P: Painter, W: number, H: number, base: string, glows: Glow3[], pitch: number, dot: number) {
+  P.g.fillStyle = base; P.g.fillRect(0, 0, W, H); ditherField(P, W, H, glows, pitch, dot); P.ops.forEach((f: () => void) => f());
+}
+// The card on the last frame's riso paper, 4:5
+function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
+  const W = 1080, H = 1350, X = 80; const [cv, P] = painter(W, H); const ink = "26,26,31";
+  brandGlyph(P, X, 82, 30, ink);
+  put(P, "BUILDER WRAPPED", X + 50, 108, PMONO(28), 28, `rgba(${ink},0.92)`, { ls: 0.08 });
+  put(P, String(D.year), W - X, 108, PMONO(28), 28, `rgba(${ink},0.92)`, { ls: 0.08, right: true });
+  const cw = 620; drawCard(P, img, (W - cw) / 2, 170, cw, true);
+  put(P, "Make your own Builder Wrapped", X, 1176, PSANS(300, 52), 52, INK.riso);
+  put(P, REPO_SHOW, X, 1240, PMONO(28), 28, `rgba(${ink},0.88)`);
+  finish(P, W, H, "rgb(244,239,230)", [{ c: [242, 92, 42], x: W * 0.08, y: H * 0.32, r: 560, a: 0.95 }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.78, r: 540, a: 0.9 }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.06, r: 400, a: 0.85 }], 12, 8);
+  return cv;
+}
+// Six of the story's numbers for the one-page Wrapped, the most telling first
+function posterStats(): [string, string][] {
+  const s: [string, string][] = [[NUM(D.repos), "REPOS"], [NUM(D.activeDays), "ACTIVE DAYS"], [`${D.flagship.share}%`, `ON ${String(D.flagship.name).toUpperCase()}`]];
+  if (D.withAgents > 0) s.push([NUM(D.withAgents), "WITH AGENTS"]);
+  if (D.github) s.push([NUM(D.github.rows[0][1]), String(D.github.rows[0][0]).toUpperCase()]);
+  if (D.streak.n >= 2) s.push([NUM(D.streak.n), "DAY STREAK"]);
+  s.push([HOUR_FULL(D.peakHour), "PEAK HOUR"]);
+  if (D.newRepos > 0) s.push([NUM(D.newRepos), "NEW REPOS"]);
+  s.push([`${D.late.share}%`, "AFTER DARK"]);
+  return s.slice(0, 6);
+}
+// The whole Wrapped on one page, 9:16, in the story's dark field
+function paintPoster(img: HTMLImageElement): HTMLCanvasElement {
+  const W = 1080, H = 1920, X = 88, R = W - X, CW = W - 2 * X; const [cv, P] = painter(W, H); const g = P.g;
+  const pap = (a: number) => `rgba(244,237,228,${a})`;
+  brandGlyph(P, X, 82, 30, "244,237,228");
+  put(P, "BUILDER WRAPPED", X + 50, 108, PMONO(26), 26, pap(0.92), { ls: 0.08 });
+  const win = String(D.window).toUpperCase(); put(P, win, R, 108, PMONO(fitMono(g, win, 26, 470)), 26, pap(0.92), { ls: 0.08, right: true });
+  let y = 250;
+  const [hf, hl] = fitText(g, `${D.name}’s year, as a build.`, 300, 72, CW, 2, 48);
+  hl.forEach((l: string) => { put(P, l, X, y, PSANS(300, hf), hf, INK.paper); y += Math.round(hf * 1.12); });
+  const hero = NUM(D.contributions); const big = fitOne(g, hero, 300, 300, CW);
+  y += Math.round(big * 0.74); put(P, hero, X - big * 0.03, y, PSANS(300, big), big, INK.paper, { pad: 20 });
+  y += 86; put(P, String(D.glow.label).toUpperCase(), X, y, PMONO(26), 26, INK.accentSm, { ls: 0.08 });
+  y += 54; wrapTo(g, D.glow.sub, PSANS(400, 32), CW).slice(0, 2).forEach((l: string) => { put(P, l, X, y, PSANS(400, 32), 32, pap(0.92)); y += 44; });
+  y += 60; const cw3 = CW / 3;
+  posterStats().forEach(([v, l]: [string, string], i: number) => { const cx = X + (i % 3) * cw3, cy = y + Math.floor(i / 3) * 172;
+    const f = fitOne(g, v, 300, 84, cw3 - 28); put(P, v, cx, cy + 76, PSANS(300, f), f, INK.paper);
+    put(P, l, cx, cy + 118, PMONO(fitMono(g, l, 22, cw3 - 28)), 22, pap(0.86), { ls: 0.08 }); });
+  y += 2 * 172 + 36;
+  // a line of the year's song beside the card, then the builder type
+  const cardW = 300, colW = CW - cardW - 48;
+  drawCard(P, img, R - cardW, y + 8, cardW, false, 0.035);
+  const ly = (D.lyrics || []).slice().sort((a: [string, string], b: [string, string]) => Math.abs(a[0].length - 40) - Math.abs(b[0].length - 40))[0];
+  if (ly) { put(P, "YOUR OWN WORDS", X, y + 26, PMONO(22), 22, INK.accentSm, { ls: 0.08 });
+    const [lf, ll] = fitText(g, `“${ly[0]}”`, 300, 44, colW, 3, 30); let yy = y + 26 + 64;
+    ll.forEach((l: string) => { put(P, l, X, yy, PSANS(300, lf), lf, INK.paper); yy += Math.round(lf * 1.25); });
+    put(P, ly[1], X, yy + 6, PSANS(400, 24), 24, pap(0.86)); }
+  const ty = y + 300; put(P, "YOUR BUILDER TYPE", X, ty, PMONO(22), 22, INK.accentSm, { ls: 0.08 });
+  const af = Math.min(...D.archetype.map((a: string) => fitOne(g, a, 300, 76, colW)));
+  put(P, D.archetype[0], X, ty + 18 + af, PSANS(300, af), af, INK.paper); put(P, D.archetype[1], X, ty + 18 + Math.round(af * 2.05), PSANS(300, af), af, INK.amber);
+  // the link, so the page carries it wherever it goes
+  put(P, "MAKE YOUR OWN", X, H - 128, PMONO(24), 24, INK.accentSm, { ls: 0.08 });
+  put(P, REPO_SHOW, X, H - 82, PMONO(28), 28, INK.paper);
+  finish(P, W, H, "rgb(14,12,16)", [{ c: [255, 107, 61], x: W * 1.02, y: H * 0.34, r: 600, a: 0.8 }, { c: [255, 181, 71], x: W * 0.02, y: H * 0.98, r: 520, a: 0.6 }, { c: [95, 225, 217], x: -W * 0.04, y: H * 0.02, r: 420, a: 0.5 }], 12, 8);
+  return cv;
+}
+// Both images, painted once the card is: ready before Share is tapped, since a share sheet must open within the tap.
+function useShareSet(card: CardSlotProps): ShareSet | null {
+  const [s, setS] = useState<ShareSet | null>(null);
+  useEffect(() => {
+    if (!card.front) return undefined; let live = true;
+    (async () => {
+      const fonts = document.fonts as unknown as { load: (f: string) => Promise<unknown> };
+      await Promise.all([PSANS(300, 40), PSANS(400, 20), PMONO(14)].map((f: string) => fonts.load(f).catch(() => undefined)));
+      const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = card.front; });
+      const toImg = (cv: HTMLCanvasElement, name: string) => new Promise<ShareImg>((res) => cv.toBlob((b: Blob | null) => res(b ? { name, url: URL.createObjectURL(b), file: new File([b], name, { type: "image/png" }) } : { name, url: cv.toDataURL("image/png"), file: null }), "image/png"));
+      const out = { card: await toImg(paintCardShare(img), `builder-wrapped-${D.year}-card.png`), wrapped: await toImg(paintPoster(img), `builder-wrapped-${D.year}.png`) };
+      if (live) setS(out);
+    })().catch((e: unknown) => console.error("share images", e));
+    return () => { live = false; };
+  }, [card.front]);
+  return s;
+}
+// The choice sheet: the card or the whole Wrapped, each previewed as the image that goes out
+function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: boolean; say: (s: string) => void; onClose: () => void }) {
+  const [on, setOn] = useState(false); const panel = useRef<HTMLDivElement | null>(null); const back = useRef<Element | null>(null);
+  const shut = useRef(() => { /* set below */ });
+  shut.current = () => { setOn(false); window.setTimeout(() => { p.onClose(); const b = back.current as HTMLElement | null; if (b && b.focus) b.focus({ preventScroll: true }); }, p.reduced ? 60 : 240); };
+  useEffect(() => {
+    back.current = document.activeElement; MODAL.current = () => shut.current();
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)));
+    const first = panel.current && (panel.current.querySelector("[data-tile]") as HTMLElement | null); if (first) first.focus({ preventScroll: true });
+    return () => { cancelAnimationFrame(id); MODAL.current = null; };
+  }, []);
+  const verb = p.mode === "share" ? "Share" : "Save";
+  const act = (img: ShareImg) => {
+    const download = () => { const a = document.createElement("a"); a.href = img.url; a.download = img.name; document.body.appendChild(a); a.click(); a.remove(); };
+    const done = (s: string) => { p.say(s); shut.current(); };
+    if (p.mode === "save") { try { download(); done("Saved"); } catch (e) { done("Save isn't available here"); } return; }
+    const fallback = () => { try { download(); } catch (e) { /* nowhere to save */ }
+      if (navigator.clipboard) navigator.clipboard.writeText(CAPTION).then(() => done("Saved · caption and link copied"), () => done("Saved the image")); else done("Saved the image"); };
+    const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean; share?: (d: { files: File[]; title: string; text: string }) => Promise<void> };
+    if (img.file && nav.share && nav.canShare && nav.canShare({ files: [img.file] })) nav.share({ files: [img.file], title: `My ${D.year} Builder Wrapped`, text: CAPTION }).then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") fallback(); });
+    else fallback();
+  };
+  return <div data-interactive="1" role="dialog" aria-modal="true" aria-label={`${verb} your Builder Wrapped`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
+    <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
+    <div ref={panel} style={{ position: "absolute", left: 12, right: 12, bottom: 12, padding: 24, borderRadius: 32, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: on || p.reduced ? "none" : "translateY(40px)", opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 40 }}><Label light>{verb}</Label><IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginRight: -8 }} /></div>
+      <div style={{ ...TS.lead, fontSize: 24, lineHeight: "32px", color: INK.riso, marginTop: 4 }}>{`${verb} your card, or your whole year.`}</div>
+      <div style={{ display: "flex", gap: 12, marginTop: 20 }}>
+        <Tile img={p.set ? p.set.card : null} title="Your card" sub="The card on its own" label={`${verb} your card`} on={act} />
+        <Tile img={p.set ? p.set.wrapped : null} title="Whole Wrapped" sub="The year on one page" label={`${verb} your whole Wrapped`} on={act} />
+      </div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 20, ...TS.body, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.76)" }}><Icon d="link" />Both carry the link to make your own.</div>
+    </div>
+  </div>;
+}
+function Tile(p: { img: ShareImg | null; title: string; sub: string; label: string; on: (img: ShareImg) => void }) {
+  const [hover, setHover] = useState(false); const [press, setPress] = useState(false);
+  return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
+    onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
+    style={{ all: "unset", flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12, cursor: p.img ? "pointer" : "progress", borderRadius: 18, transform: press ? "scale(0.97)" : "scale(1)", transition: `transform 160ms ${EASE}` }}>
+    <span style={{ height: 208, borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", background: `rgba(26,26,31,${hover ? 0.1 : 0.06})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${hover ? 0.24 : 0.12})`, transition: "background 160ms, box-shadow 160ms" }}>
+      {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ maxWidth: "84%", maxHeight: "86%", borderRadius: 6, boxShadow: "0 8px 20px rgba(26,26,31,0.22)", transform: hover ? "translateY(-2px)" : "none", transition: `transform 200ms ${EASE}` }} /> : <span style={{ ...TS.label, fontSize: 12, color: "rgba(26,26,31,0.72)" }}>Painting…</span>}
+    </span>
+    <span style={{ display: "flex", flexDirection: "column", gap: 2, paddingLeft: 4 }}><span style={{ ...TS.body, fontSize: 18, lineHeight: "24px", color: INK.riso }}>{p.title}</span><span style={{ ...TS.body, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.76)" }}>{p.sub}</span></span>
+  </button>;
+}
+// The card lifted to fill the screen over a blur of the story: it flies up from where it sits, and back on close.
+function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; onLift: () => void; onClose: () => void }) {
+  const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const [ph, setPh] = useState(0); // 0 measuring, 1 at the story's card, 2 open, 3 going back
+  const [from, setFrom] = useState({ t: "none", o: "50% 50%" });
+  const root = useRef<HTMLDivElement | null>(null); const box = useRef<HTMLDivElement | null>(null); const closeBtn = useRef<HTMLButtonElement | null>(null);
+  const back = useRef<Element | null>(null); const phRef = useRef(0); phRef.current = ph;
+  const shut = () => { if (phRef.current === 3) return; setPh(3); window.setTimeout(() => { p.onClose(); const b = back.current as HTMLElement | null; if (b && b.focus) b.focus({ preventScroll: true }); }, p.reduced ? 160 : 380); };
+  const shutRef = useRef(shut); shutRef.current = shut;
+  useEffect(() => {
+    back.current = document.activeElement; MODAL.current = () => shutRef.current();
+    const rs = () => setVp({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener("resize", rs);
+    const el = box.current && box.current.querySelector("[data-card-slot]");
+    if (el && box.current) { const r = el.getBoundingClientRect(), b = box.current.getBoundingClientRect();
+      const fx = p.from.left + p.from.width / 2, fy = p.from.top + p.from.height / 2, rx = r.left + r.width / 2, ry = r.top + r.height / 2;
+      setFrom({ t: `translate(${fx - rx}px, ${fy - ry}px) scale(${p.from.width / r.width})`, o: `${rx - b.left}px ${ry - b.top}px` }); }
+    setPh(1); p.onLift();
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setPh(2)));
+    if (closeBtn.current) closeBtn.current.focus({ preventScroll: true });
+    return () => { window.removeEventListener("resize", rs); cancelAnimationFrame(id); MODAL.current = null; };
+  }, []);
+  const w = Math.round(Math.min(720, vp.w * 0.86, (vp.h - 176) * 720 / 1008));
+  const open = ph === 2; const fly = !p.reduced && (ph === 1 || ph === 3);
+  return <div ref={root} role="dialog" aria-modal="true" aria-label={`${D.archetype.join(" ")} card, full screen`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(root.current, e)}
+    style={{ position: "fixed", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, fontFamily: F_SANS }}>
+    <div onClick={shut} style={{ position: "absolute", inset: 0, background: `rgba(5,5,7,${open ? 0.66 : 0})`, backdropFilter: `blur(${open ? 24 : 0}px)`, WebkitBackdropFilter: `blur(${open ? 24 : 0}px)`, transition: `background 360ms ${EASE}, backdrop-filter 360ms ${EASE}, -webkit-backdrop-filter 360ms ${EASE}` }} />
+    <div ref={box} style={{ position: "relative", transformOrigin: from.o, transform: fly ? from.t : "none", opacity: ph === 0 || (p.reduced && !open) ? 0 : 1, transition: ph >= 2 ? `transform ${ph === 3 ? 360 : 520}ms ${EASE}, opacity 200ms linear` : "none" }}>
+      <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" />
+    </div>
+    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, fontSize: 13, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{`${p.card.views.length > 2 ? "Tilt for three views" : "Tilt for two views"} · tap to flip`}</div>
+    <button ref={closeBtn} aria-label="Close" onClick={shut} style={{ all: "unset", position: "absolute", top: 20, right: 20, width: 48, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.paper, background: "rgba(244,237,228,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.28)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}><Icon d="close" size={18} /></button>
+  </div>;
 }
 
 // Brand mark in the chrome (replaces the handle): a 3x3 Bayer-dot glyph plus the year.
@@ -502,6 +777,7 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 0, name: "Build complete", dur: 4500, render: (c: FrameCtx) => <FrameReady {...c} /> },
   { scene: 1, name: `${NUM(D.contributions)} ${D.contributions === 1 ? String(D.unit).replace(/s$/, "") : D.unit}`, dur: 6500, render: (c: FrameCtx) => <FrameGlow {...c} /> },
   { scene: 1, name: `${D.surge.range} surge`, dur: 6500, render: (c: FrameCtx) => <FrameSurge {...c} /> },
+  { scene: 1, name: "On GitHub", dur: 6000, when: !!D.github, render: (c: FrameCtx) => <FrameGitHub {...c} /> },
   { scene: 2, name: D.surfacesTitle, dur: 6000, when: D.surfaces.length > 0, render: (c: FrameCtx) => <FrameSurfaces {...c} /> },
   { scene: 2, name: `Flagship: ${D.flagship.name}`, dur: 6000, render: (c: FrameCtx) => <FrameFlagship {...c} /> },
   { scene: 2, name: "Top repos", dur: 6500, when: D.top5.length > 1, render: (c: FrameCtx) => <FrameTop5 {...c} /> },
@@ -533,6 +809,7 @@ function BuilderWrappedStory(props: ProtoProps) {
   const [scale, setScale] = useState(1);
   const outer = useRef<HTMLDivElement | null>(null); const stage = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
+  const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, full screen
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
   const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k); };
   const toggle = () => { userPausedRef.current = !userPausedRef.current; setUserPaused(userPausedRef.current); };
@@ -569,7 +846,7 @@ function BuilderWrappedStory(props: ProtoProps) {
       const rects: number[][] = []; s.querySelectorAll("[data-ko]").forEach((n: Element) => { const r = n.getBoundingClientRect(); const ty = /translateY\(([-\d.]+)px\)/.exec((n as HTMLElement).style.transform); const dy = ty ? Number(ty[1]) : 0; // a Fade that hasn't risen yet sits lower than it will
         if (r.width > 0) rects.push([(r.left - sr.left) / k - 8, (r.top - sr.top) / k - dy - 8, r.width / k + 16, r.height / k + 16]); }); eng.current.setKo(rects); };
     const ids = [200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [idx, scale]);
-  useEffect(() => { const k = (ev: KeyboardEvent) => { if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
   const isInteractive = (t: EventTarget | null) => { let n = t as HTMLElement | null; while (n && n !== stage.current) { if (n.dataset && n.dataset.interactive) return true; n = n.parentElement; } return false; };
   const onDown = (e: { target: EventTarget | null }) => { if (isInteractive(e.target)) return; downAt.current = performance.now(); holdTimer.current = window.setTimeout(() => { paused.current = true; }, 220); };
@@ -581,10 +858,10 @@ function BuilderWrappedStory(props: ProtoProps) {
     hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
     burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
-  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); } };
+  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); }, expand: (r: DOMRect) => setFocus(r), focused: lifted };
   return <div ref={outer} style={{ width: "100%", display: "flex", justifyContent: "center" }}>
     <div style={{ width: SW * scale, height: SH * scale, position: "relative" }}>
-      <div ref={stage} role="region" aria-label={`Builder Wrapped story, ${SCENE_NAME[f.scene]}: ${f.name}`} onPointerDown={onDown} onPointerUp={onUp}
+      <div ref={stage} role="region" aria-hidden={focus ? true : undefined} aria-label={`Builder Wrapped story, ${SCENE_NAME[f.scene]}: ${f.name}`} onPointerDown={onDown} onPointerUp={onUp}
         style={{ position: "absolute", left: 0, top: 0, width: SW, height: SH, transform: `scale(${scale})`, transformOrigin: "0 0", borderRadius: 40, overflow: "hidden", background: INK.base, userSelect: "none", WebkitUserSelect: "none", touchAction: "manipulation", fontFamily: F_SANS }}>
         <canvas ref={cv} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
         <canvas ref={fxc} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
@@ -603,6 +880,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div aria-live="polite" style={SR}>{`${idx + 1} of ${FRAMES.length}. ${SCENE_NAME[f.scene]}: ${f.name}${userPaused ? ". Paused" : ""}`}</div>
       </div>
     </div>
+    {focus ? <CardFocus card={props.card} from={focus} reduced={reduced} onLift={() => setLifted(true)} onClose={() => { setFocus(null); setLifted(false); }} /> : null}
   </div>;
 }
 //@@END
