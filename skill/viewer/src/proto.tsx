@@ -5,6 +5,9 @@ import type { ReactNode, CSSProperties } from "grok/canvas";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const BWD = (window as unknown as { __BW__: { story: any; card: any; art: Record<string, string> } }).__BW__;
 const D = BWD.story;
+// Enough commits on this computer for the frames only they can fill (hours, repos, languages, agents); older data has no flag
+const LOCAL = D.localOk !== false;
+const PER = (v: number) => (v === 1 ? String(D.unit).replace(/s$/, "") : String(D.unit)); // "commits" or "contributions", as counted
 // the hero numerals are sized for three digits; longer numbers shrink to fit the 326 px column
 const heroFit = (n: number): CSSProperties | null => { const t = Math.round(n).toLocaleString("en-US"); const w = t.replace(/,/g, "").length + 0.4 * (t.split(",").length - 1); const f = Math.min(160, Math.floor(326 / (w * 0.6))); return f < 160 ? { fontSize: f, lineHeight: `${Math.round(f * 0.9)}px` } : null; };
 const HOUR_FULL = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
@@ -235,7 +238,7 @@ function FrameCompile(c: FrameCtx) {
     let raf = 0; let last = performance.now();
     const step = (now: number) => { const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (!done.current) { progRef.current = Math.max(0, Math.min(1, progRef.current + (holding.current || auto.current ? dt / 1.8 : -dt / 0.9))); setProg(progRef.current); c.fx.hold(progRef.current);
-        if (progRef.current >= 1) { done.current = true; c.fx.burst(); if (navigator.vibrate) navigator.vibrate(16); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
+        if (progRef.current >= 1) { done.current = true; if (VIEW_NOW === "full" && !TOUCH) fullScreen(true); c.fx.burst(); if (navigator.vibrate) navigator.vibrate(16); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
       raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); window.clearTimeout(hintT.current); if (!done.current) c.fx.hold(-1); };
   }, []);
@@ -269,7 +272,7 @@ function FrameCompile(c: FrameCtx) {
       </button>
     </Fade>
     <Fade d={500} ko>
-      <div style={{ ...TS.label, color: col(false, 0.92), textTransform: "none", letterSpacing: "0.02em", height: 16, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{prog > 0.01 ? `compiling ${D.repoNames[ri]}` : `${D.repos} repos · ${D.window}`}</div>
+      <div style={{ ...TS.label, color: col(false, 0.92), textTransform: "none", letterSpacing: "0.02em", height: 16, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{prog > 0.01 ? `compiling ${D.repoNames.length ? D.repoNames[ri % D.repoNames.length] : "your year"}` : `${D.repos > 0 ? `${D.repos} repo${D.repos === 1 ? "" : "s"}` : `${NUM(D.contributions)} ${PER(D.contributions)}`} · ${D.window}`}</div>
       <div aria-hidden="true" style={{ ...TS.label, color: INK.ember, letterSpacing: "0.1em", marginTop: 8 }}>{"█".repeat(filled)}<span style={{ color: col(false, 0.24) }}>{"░".repeat(cells - filled)}</span></div>
     </Fade>
   </Shell>;
@@ -534,7 +537,7 @@ function FrameHours(c: FrameCtx) {
 }
 function FrameWeek(c: FrameCtx) {
   return <Shell>
-    <Fade d={100} ko><Label>Commits by weekday</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.weekTitle}</div></Fade>
+    <Fade d={100} ko><Label>{`${PER(2)} by weekday`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.weekTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       {D.weekdays.map(([d, v]: [string, number], i: number) => <Fade key={d} d={400 + i * 100} y={12}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}><span style={{ ...TS.label, width: 40, color: i === D.topDay ? INK.accentSm : col(false, 0.92) }}>{d}</span>
@@ -850,7 +853,7 @@ function ringRows(ink: RingInk): { k: string; text: string; mark: string; hollow
   return [
     { k: "Days", text: "A spoke for every day. Longer, more commits.", mark: ink.day },
     { k: "Weekdays", text: "A strand for each weekday. Thicker, more commits.", mark: ink.strands[0] },
-    { k: "Hours", text: NB(`A bar for each hour. Longest at ${HOUR_FULL(D.peakHour)}, your peak.`), mark: ink.peak },
+    { k: "Hours", text: LOCAL ? NB(`A bar for each hour. Longest at ${HOUR_FULL(D.peakHour)}, your peak.`) : "A bar for each hour of your commits here. Too few to draw.", mark: ink.peak },
     { k: "Shape", text: lobe ? `${lean.replace(/, like your hours\.$|: a steady pace\.$/, ".")} ${lobe}` : lean, mark: ink.day, hollow: true },
   ];
 }
@@ -1058,13 +1061,17 @@ function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
 }
 // Six of the story's numbers for the one-page Wrapped, the most telling first
 function posterStats(): [string, string][] {
-  const s: [string, string][] = [[NUM(D.repos), "REPOS"], [NUM(D.activeDays), "ACTIVE DAYS"], [`${D.flagship.share}%`, `ON ${String(D.flagship.name).toUpperCase()}`]];
+  const s: [string, string][] = [];
+  if (LOCAL && D.repos > 0) s.push([NUM(D.repos), D.repos === 1 ? "REPO" : "REPOS"]);
+  s.push([NUM(D.activeDays), "ACTIVE DAYS"]);
+  if (LOCAL && D.flagship.commits > 0) s.push([`${D.flagship.share}%`, `ON ${String(D.flagship.name).toUpperCase()}`]);
   if (D.withAgents > 0) s.push([NUM(D.withAgents), "WITH AGENTS"]);
   if (D.github) s.push([NUM(D.github.rows[0][1]), String(D.github.rows[0][0]).toUpperCase()]);
   if (D.streak.n >= 2) s.push([NUM(D.streak.n), "DAY STREAK"]);
-  s.push([HOUR_FULL(D.peakHour), "PEAK HOUR"]);
+  if (LOCAL) s.push([HOUR_FULL(D.peakHour), "PEAK HOUR"]);
   if (D.newRepos > 0) s.push([NUM(D.newRepos), "NEW REPOS"]);
-  s.push([`${D.late.share}%`, "AFTER DARK"]);
+  if (D.busiest.n >= 2) s.push([NUM(D.busiest.n), `ON ${String(D.busiest.date).toUpperCase()}`]);
+  if (LOCAL && D.late.commits > 0) s.push([`${D.late.share}%`, "AFTER DARK"]);
   return s.slice(0, 6);
 }
 // The whole Wrapped on one page, 9:16, in the story's dark field
@@ -1259,24 +1266,24 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 0, name: "Press to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
   { scene: 0, name: "Build complete", dur: 4500, render: (c: FrameCtx) => <FrameReady {...c} /> },
   { scene: 1, name: `${NUM(D.contributions)} ${D.contributions === 1 ? String(D.unit).replace(/s$/, "") : D.unit}`, dur: 6500, render: (c: FrameCtx) => <FrameGlow {...c} /> },
-  { scene: 1, name: `${D.surge.range} surge`, dur: 6500, render: (c: FrameCtx) => <FrameSurge {...c} /> },
+  { scene: 1, name: `${D.surge.range} surge`, dur: 6500, when: D.months.filter((m: [string, number]) => m[1] > 0).length >= 2, render: (c: FrameCtx) => <FrameSurge {...c} /> },
   { scene: 1, name: "On GitHub", dur: 6000, when: !!D.github, render: (c: FrameCtx) => <FrameGitHub {...c} /> },
   { scene: 2, name: D.surfacesTitle, dur: 6000, when: D.surfaces.length > 0, render: (c: FrameCtx) => <FrameSurfaces {...c} /> },
-  { scene: 2, name: `Flagship: ${D.flagship.name}`, dur: 6000, render: (c: FrameCtx) => <FrameFlagship {...c} /> },
+  { scene: 2, name: `Flagship: ${D.flagship.name}`, dur: 6000, when: LOCAL && D.flagship.commits > 0, render: (c: FrameCtx) => <FrameFlagship {...c} /> },
   { scene: 2, name: "Top repos", dur: 6500, when: D.top5.length > 1, render: (c: FrameCtx) => <FrameTop5 {...c} /> },
   { scene: 2, name: `${NUM(D.newRepos)} new repo${D.newRepos === 1 ? "" : "s"}`, dur: 6000, when: D.newRepos > 0, render: (c: FrameCtx) => <FrameNewRepos {...c} /> },
   { scene: 3, name: "Lyrics", dur: 400 + D.lyrics.length * LYRIC_MS + 600, when: D.lyrics.length >= 3, render: (c: FrameCtx) => <FrameLyrics {...c} /> },
   { scene: 3, name: "Favourite verb", dur: 6000, when: D.verbs.length >= 3, render: (c: FrameCtx) => <FrameVerbs {...c} /> },
   { scene: 3, name: "Word of the year", dur: 5500, when: !!D.topWord, render: (c: FrameCtx) => <FrameWord {...c} /> },
   { scene: 4, name: "Tour dates", dur: 7000, when: D.tour.length >= 3, render: (c: FrameCtx) => <FrameTour {...c} /> },
-  { scene: 4, name: "Busiest day", dur: 5500, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line="commits in one day." sub={NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`)} graph={<Clock24 span={[TOD(D.busiest.first), TOD(D.busiest.last)]} ends={[D.busiest.first, D.busiest.last]} label={`${D.busiest.date}: the first commit at ${D.busiest.first}, the last at ${D.busiest.last}`} />} /> },
+  { scene: 4, name: "Busiest day", dur: 5500, when: D.busiest.n >= 2, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line={`${PER(D.busiest.n)} in one day.`} sub={D.busiest.first ? NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`) : ""} graph={D.busiest.first ? <Clock24 span={[TOD(D.busiest.first), TOD(D.busiest.last)]} ends={[D.busiest.first, D.busiest.last]} label={`${D.busiest.date}: the first commit at ${D.busiest.first}, the last at ${D.busiest.last}`} /> : undefined} /> },
   { scene: 4, name: "Longest streak", dur: 5500, when: D.streak.n >= 2, render: () => <FrameBigStat label="Longest streak" value={D.streak.n} line="days in a row." sub={`${D.streak.from} → ${D.streak.to}`} extra={<StreakDots />} graph={<StreakCal />} /> },
-  { scene: 4, name: "Late nights", dur: 5500, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} graph={<Clock24 bars={D.hours} hot={(h: number) => h >= 22 || h < 4} label={`Commits by hour of the day; ${D.late.share}% between 10 PM and 4 AM`} />} /> },
-  { scene: 5, name: "Guess your hour", dur: 6000, wait: true, render: (c: FrameCtx) => <FrameHours {...c} /> },
-  { scene: 5, name: D.weekTitle, dur: 6000, render: (c: FrameCtx) => <FrameWeek {...c} /> },
-  { scene: 7, name: `${D.langShare}% ${D.langs.length ? D.langs[0][0] : ""}`, dur: 6000, when: D.langs.length > 0, render: (c: FrameCtx) => <FrameLang {...c} /> },
+  { scene: 4, name: "Late nights", dur: 5500, when: LOCAL && D.late.commits > 0, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} graph={<Clock24 bars={D.hours} hot={(h: number) => h >= 22 || h < 4} label={`Commits by hour of the day; ${D.late.share}% between 10 PM and 4 AM`} />} /> },
+  { scene: 5, name: "Guess your hour", dur: 6000, wait: true, when: LOCAL, render: (c: FrameCtx) => <FrameHours {...c} /> },
+  { scene: 5, name: D.weekTitle, dur: 6000, when: D.weekdays.reduce((t: number, w: [string, number]) => t + w[1], 0) >= 7, render: (c: FrameCtx) => <FrameWeek {...c} /> },
+  { scene: 7, name: `${D.langShare}% ${D.langs.length ? D.langs[0][0] : ""}`, dur: 6000, when: LOCAL && D.langs.length > 0, render: (c: FrameCtx) => <FrameLang {...c} /> },
   { scene: 7, name: "Language ridgeline", dur: 6500, when: D.ridgeKeys.length >= 2, render: (c: FrameCtx) => <FrameRidge {...c} /> },
-  { scene: 7, name: "You and agents", dur: 6000, render: (c: FrameCtx) => <FrameAgents {...c} /> },
+  { scene: 7, name: "You and agents", dur: 6000, when: LOCAL, render: (c: FrameCtx) => <FrameAgents {...c} /> },
   { scene: 7, name: "Your AI tools", dur: 6000, when: D.aiTools.length > 0, render: (c: FrameCtx) => <FrameTools {...c} /> },
   { scene: 8, name: "Builder type", dur: 6500, render: (c: FrameCtx) => <FrameArchetype {...c} /> },
   { scene: 9, name: "Your year ring", dur: 10500, when: RING_ON, render: (c: FrameCtx) => <FrameRing {...c} /> },
@@ -1298,7 +1305,15 @@ function fullScreen(on: boolean) {
     else if (!on && (d.fullscreenElement || d.webkitFullscreenElement)) { if (d.exitFullscreen) d.exitFullscreen().catch(() => undefined); else if (d.webkitExitFullscreen) d.webkitExitFullscreen(); }
   } catch (e) { /* a browser without it (iPhone Safari) just fills the window */ }
 }
-function firstFmt(asked?: string): Fmt { let f = asked || ""; if (!f) { try { f = localStorage.getItem("bw-format") || ""; } catch (e) { f = ""; } } return (FMTS as string[]).includes(f) ? f as Fmt : "vertical"; }
+// The view a story opens in: the link's ?format=, else the view this person picked before, else the device's own: the
+// vertical story on a phone (or in a window taller than it is wide), full screen on a laptop, a desktop or a tablet held
+// sideways. Only a view someone picks is remembered, under a new key, so the old default saved on every visit doesn't stick.
+function deviceFmt(): Fmt {
+  const short = Math.min(screen.width, screen.height), phone = (matchMedia("(pointer: coarse)").matches && short < 600) || /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent);
+  return phone || window.innerHeight > window.innerWidth ? "vertical" : "full";
+}
+function firstFmt(asked?: string): Fmt { let f = asked || ""; if (!f) { try { f = localStorage.getItem("bw-view") || ""; } catch (e) { f = ""; } } return (FMTS as string[]).includes(f) ? f as Fmt : deviceFmt(); }
+let VIEW_NOW: Fmt = "vertical"; // the view on screen, for the start press: in Full screen it takes the whole screen too
 function FmtIcon(p: { f: Fmt; c: string }) {
   return <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke={p.c} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
     {p.f === "vertical" ? <rect x={4} y={1.5} width={6} height={11} rx={1.5} /> : p.f === "square" ? <rect x={2} y={2} width={10} height={10} rx={1.5} /> : <path d="M1.5 4.5v-3h3M9.5 1.5h3v3M12.5 9.5v3h-3M4.5 12.5h-3v-3" />}</svg>;
@@ -1310,9 +1325,8 @@ function BuilderWrappedStory(props: ProtoProps) {
   const [idx, setIdx] = useState(props.startFrame || 0); const [nonce, setNonce] = useState(0);
   const [shown, setShown] = useState({ i: props.startFrame || 0, n: 0 }); const [leaving, setLeaving] = useState(false); const swapT = useRef(0); const holdUntil = useRef(0); // the frame on screen, which waits for a chapter's transition
   const [scale, setScale] = useState(1);
-  const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); VIEW_NOW = fmt; const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
   Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524));
-  useEffect(() => { try { localStorage.setItem("bw-format", fmt); } catch (e) { /* storage off */ } }, [fmt]);
   const outer = useRef<HTMLDivElement | null>(null); const stage = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
   const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, full screen
@@ -1401,7 +1415,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%" }}>
-            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); }}
+            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={nextFmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>

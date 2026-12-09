@@ -26,6 +26,9 @@ const PREFIX = /^(feat|fix|chore|docs|refactor|style|test|perf|build|ci|revert)(
 export const tidy = (s) => s.replace(PREFIX, (m) => (/^feat/i.test(m) ? "" : m));
 
 const sum = (a) => a.reduce((x, y) => x + y, 0);
+// Commits on this computer needed before the frames only they can fill (hours, repos, languages, agents) show: below
+// this, those frames would be empty or rest on a handful of commits.
+const LOCAL_MIN = 8;
 const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
 const MON = (d) => MONTHS[Number(d.slice(5, 7)) - 1].slice(0, 3);
 const tourDate = (d) => `${MON(d).toUpperCase()} ${d.slice(8, 10)}`;
@@ -45,6 +48,11 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   const byDay = {}, hours = Array(24).fill(0), wk = Array(7).fill(0), byRepo = {}, byMonth = {};
   for (const c of C) { byDay[c.date] = (byDay[c.date] || 0) + 1; hours[c.hour]++; wk[c.weekday]++; byRepo[c.repo] = (byRepo[c.repo] || 0) + 1; byMonth[c.month] = (byMonth[c.month] || 0) + 1; }
   const useGH = gh && gh.days && Object.keys(gh.days).length > 0;
+  // Day-level stats (busiest day, streak, weekdays) follow the headline: GitHub's calendar when it's the source, else
+  // these commits. So someone whose year is mostly on GitHub still gets them from what GitHub counted.
+  const dayMap = useGH ? Object.fromEntries(Object.entries(gh.days).filter(([d, v]) => v > 0 && inWin(d))) : byDay;
+  if (useGH) { wk.fill(0); for (const [d, v] of Object.entries(dayMap)) wk[new Date(`${d}T12:00:00`).getDay()] += v; }
+  const localOk = n >= LOCAL_MIN;
   // GitHub beyond the calendar: pull requests, reviews and issues (exact with a sign-in; public ones without)
   const kinds = gh && gh.kinds;
   const ghRows = kinds ? [["Pull requests", kinds.pullRequests], ["Merged", kinds.merged], ["Reviews", kinds.reviews], ["Issues", kinds.issues]].filter(([, v]) => typeof v === "number" && v > 0) : [];
@@ -113,10 +121,10 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   }
 
   // ---- days: busiest, streak, late nights, weekday
-  const days = Object.keys(byDay).sort();
-  const busyDate = days.reduce((b, d) => (byDay[d] > (byDay[b] || 0) ? d : b), days[0] || win.to);
+  const days = Object.keys(dayMap).sort();
+  const busyDate = days.reduce((b, d) => (dayMap[d] > (dayMap[b] || 0) ? d : b), days[0] || win.to);
   const onBusy = C.filter((c) => c.date === busyDate);
-  const busiest = { n: byDay[busyDate] || 0, date: shortDate(busyDate), iso: busyDate, first: onBusy[0] ? clock(onBusy[0].hour, onBusy[0].minute) : "", last: onBusy.length ? clock(onBusy[onBusy.length - 1].hour, onBusy[onBusy.length - 1].minute) : "" };
+  const busiest = { n: dayMap[busyDate] || 0, date: shortDate(busyDate), iso: busyDate, first: onBusy[0] ? clock(onBusy[0].hour, onBusy[0].minute) : "", last: onBusy.length ? clock(onBusy[onBusy.length - 1].hour, onBusy[onBusy.length - 1].minute) : "" };
   let run = 0, streak = { n: 0, from: "", to: "", fromIso: "" };
   for (let i = 0; i < days.length; i++) {
     run = i && addDays(days[i - 1], 1) === days[i] ? run + 1 : 1;
@@ -129,8 +137,8 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   const weekdays = DAYS.map((d, i) => [d.slice(0, 3), wk[i]]);
   const topDay = argmax(wk);
   const second = Math.max(...wk.filter((_, i) => i !== topDay), 0);
-  const weekSub = second && wk[topDay] >= 2 * second ? `${fmt(wk[topDay])} on ${DAYS[topDay]}s, more than twice any other day.` : `${fmt(wk[topDay])} commits on ${DAYS[topDay]}s, your busiest day of the week.`;
-  const weekendShare = pct(wk[0] + wk[6], n);
+  const weekSub = second && wk[topDay] >= 2 * second ? `${fmt(wk[topDay])} on ${DAYS[topDay]}s, more than twice any other day.` : `${fmt(wk[topDay])} ${unit} on ${DAYS[topDay]}s, your busiest day of the week.`;
+  const weekendShare = pct(wk[0] + wk[6], sum(wk));
 
   // ---- languages
   const langCount = {};
@@ -170,7 +178,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   const archShare = shareOf(/^(refactor|restructure|reorganize|extract|document|docs|rename|move|split)/i);
   const perfShare = shareOf(/^(fix|refine|polish|tweak|adjust|improve|tidy|clean)/i);
   const othersShare = pct(git.others, n + git.others);
-  const avgDay = n / Math.max(1, days.length);
+  const avgDay = sum(Object.values(dayMap)) / Math.max(1, days.length);
   const score = {
     shapeshifter: surfaces.length >= 4 ? 1 : surfaces.length === 3 ? 0.75 : 0,
     sparkplug: fresh.length >= 10 ? Math.min(1, fresh.length / 40) : 0,
@@ -182,11 +190,11 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     tagteam: othersShare >= 25 ? Math.min(1, (othersShare / 100) * 2) : 0,
   };
   const role = opts.role || ROLES.reduce((b, r) => (score[r] > score[b] ? r : b), "captain");
-  const rhythm = opts.rhythm || (weekendShare / (200 / 7) >= 1.4 ? "weekend" : late.share >= 30 ? "midnight" : pct(earlyN, n) >= 20 ? "sunrise" : "steady");
+  const rhythm = opts.rhythm || (weekendShare / (200 / 7) >= 1.4 ? "weekend" : localOk && late.share >= 30 ? "midnight" : localOk && pct(earlyN, n) >= 20 ? "sunrise" : "steady");
   const roleStat = {
     shapeshifter: [String(surfaces.length), "kinds of screens"], sparkplug: [String(fresh.length), "new repos"], captain: [`${flagship.share}%`, `on ${flagship.name}`],
     architect: [`${archShare}%`, "refactors and docs"], perfectionist: [`${perfShare}%`, "fixes and polish"], maestro: [`${aiShare}%`, "with coding agents"],
-    headliner: [String(busiest.n), `commits on ${busiest.date}`], tagteam: [`${othersShare}%`, "by your collaborators"],
+    headliner: [String(busiest.n), `${unit} on ${busiest.date}`], tagteam: [`${othersShare}%`, "by your collaborators"],
   }[role];
   const rhythmStat = { weekend: [`${weekendShare}%`, "on weekends"], midnight: [`${late.share}%`, "after 10 PM"], sunrise: [`${pct(earlyN, n)}%`, "before 9 AM"], steady: [String(activeDays), "active days"] }[rhythm];
   const roleMove = {
@@ -196,14 +204,14 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     architect: { name: "Clean Lines", text: "Commits that refactor or document", value: `${archShare}%` },
     perfectionist: { name: "Polish", text: "Commits that refine, fix or polish", value: `${perfShare}%` },
     maestro: { name: "Orchestrate", text: "Commits made with coding agents", value: `${aiShare}%` },
-    headliner: { name: "Main Stage", text: `Commits on ${busiest.date}, your busiest day`, value: String(busiest.n) },
+    headliner: { name: "Main Stage", text: `${(unit === "contributions" ? "Contributions" : "Commits")} on ${busiest.date}, your busiest day`, value: String(busiest.n) },
     tagteam: { name: "Better Together", text: "Commits by other people in your repos", value: `${othersShare}%` },
   }[role];
   const night = { name: "Night Compile", text: `${late.share}% of commits after 10 PM`, value: clock(peakHour) };
   const rhythmMove = {
     weekend: { name: "Weekend Surge", text: `${weekendShare}% of commits on Sat + Sun`, value: `${(weekendShare / (200 / 7)).toFixed(2)}×` },
     midnight: night, sunrise: { name: "First Light", text: "Commits between 5 and 9 AM", value: `${pct(earlyN, n)}%` },
-    steady: { name: "Steady Hand", text: "Days with a commit", value: String(activeDays) },
+    steady: { name: "Steady Hand", text: `Days with ${unit === "contributions" ? "a contribution" : "a commit"}`, value: String(activeDays) },
   }[rhythm];
   const third = rhythm !== "midnight" && late.share >= 20 ? night : role !== "maestro" && aiShare >= 20 ? { name: "Ensemble", text: "Commits made with coding agents", value: `${aiShare}%` } : { name: "Long Run", text: "Longest streak, in days", value: String(streak.n) };
   const low = argmax(wk.map((v) => -v));
@@ -237,7 +245,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     contributions: headline, prev, before, glow: { label: `${unit === "contributions" ? "Contributions" : "Commits"} · 12 months`, sub: glowSub },
     repos: repoList.length, newRepos: fresh.length, activeDays, months, surge,
     surfaces, surfacesTitle: surfaces.length === 1 ? `You shipped to ${surfaces[0] === "Web" ? "the web" : surfaces[0]}.` : `You shipped to ${word(surfaces.length)} kinds of screens.`,
-    commits: n, merges: C.filter((c) => c.merge).length, agents: agentAuthored, coAuthored, withAgents, aiShare,
+    commits: n, localOk, merges: C.filter((c) => c.merge).length, agents: agentAuthored, coAuthored, withAgents, aiShare,
     agentsTitle: !withAgents ? "Every commit, by hand." : aiShare >= 50 ? "You and the agents, side by side." : "You led. Agents pitched in.",
     agentsSub: !withAgents ? `${fmt(C.filter((c) => c.merge).length)} of yours were merges.` : `${fmt(coAuthored)} co-written with you${agentAuthored ? `, ${fmt(agentAuthored)} by agents on their own` : ""}.`,
     agentsBy: top(coBy, 4),
@@ -252,16 +260,16 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     aiTools, aiTitle: aiTools.length === 1 ? `${aiTools[0].name} was in the room.` : `${Word(aiTools.length)} AI tools in the room.`,
     aiSub: aiTools[0] ? `${aiTools[0].name}: ${fmt(aiTools[0].events)} ${aiTools[0].unit} on ${aiTools[0].days} days.` : "",
     github: ghStory,
-    archetype, archetypeStats: [roleStat, rhythmStat], weekendShare,
+    archetype, archetypeStats: [localOk ? roleStat : [fmt(headline), unit], rhythmStat], weekendShare,
     cardTitle: `${archetype.join(" ")}, No. ${String(serialNo).padStart(4, "0")}`,
     share: `My ${year} Builder Wrapped: ${archetype.join(" ")}. ${fmt(headline)} ${unit}, ${roleStat[0]} ${roleStat[1]}.`,
   };
   const card = {
     id: role, example: false, rhythm, name: ROLE_NAME[role], xp: headline, serial: `${String(serialNo).padStart(3, "0")}/032`,
     stage: prev > 0 ? `EVOLVED FROM ${fmt(prev)} IN ${year - 1}` : "FIRST EDITION", art: ART[role],
-    moves: [roleMove, rhythmMove, third], weakness: [`${DAYS[low]}s`, `${(wk[low] / Math.max(1, wk[topDay])).toFixed(2)}× a ${DAYS[topDay]}`],
+    moves: localOk ? [roleMove, rhythmMove, third] : [rhythmMove, { name: "Long Run", text: "Longest streak, in days", value: String(streak.n) }, { name: "Big Day", text: `${(unit === "contributions" ? "Contributions" : "Commits")} on ${busiest.date}`, value: String(busiest.n) }], weakness: [`${DAYS[low]}s`, `${(wk[low] / Math.max(1, wk[topDay])).toFixed(2)}× a ${DAYS[topDay]}`],
     flavor: FLAVOR[role],
-    stats: [`${streak.n}-DAY STREAK`, langTop[0] ? `${langTop[0][0].toUpperCase()} ${langShare}%` : `${fmt(n)} COMMITS`, `${activeDays} ACTIVE DAYS`, `${short(flagship.name).toUpperCase()} ${flagship.share}% OF COMMITS`],
+    stats: !localOk ? [`${streak.n}-DAY STREAK`, `${fmt(headline)} ${unit.toUpperCase()}`, `${activeDays} ACTIVE DAYS`, `${busiest.n} ON ${String(busiest.date).toUpperCase()}`] : [`${streak.n}-DAY STREAK`, langTop[0] ? `${langTop[0][0].toUpperCase()} ${langShare}%` : `${fmt(n)} COMMITS`, `${activeDays} ACTIVE DAYS`, `${short(flagship.name).toUpperCase()} ${flagship.share}% OF COMMITS`],
     days: dayArr, hours, peakHour, brand: `BUILDER WRAPPED ${year}`, dayLabel: `${year}, DAY BY DAY`, peakLabel: `HOURS · ${clock(peakHour)} PEAK`,
   };
   // ---- what the agent writes from (out/brief.md): lyric candidates from every month, up to 8 a month and 3 from one

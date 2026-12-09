@@ -7,13 +7,30 @@ import path from "node:path";
 export const HOME = os.homedir();
 export const PLATFORM = process.platform;
 
+// git as it runs here: the one on PATH, else a copy that Homebrew, GitHub Desktop or Xcode installed. A Mac without
+// Apple's command line tools has a /usr/bin/git that only offers to install them: every call failed, so the scan found
+// the repos but none of their commits.
+let GIT;
+export function gitBin() {
+  if (GIT !== undefined) return GIT;
+  const works = (g) => { const r = spawnSync(g, ["--version"], { encoding: "utf8", timeout: 15000 }); return !r.error && r.status === 0 && /^git version/.test(r.stdout || ""); };
+  const gd = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, "GitHubDesktop") : "";
+  const desktop = gd && exists(gd) ? fs.readdirSync(gd).filter((d) => d.startsWith("app-")).sort().reverse().map((d) => path.join(gd, d, "resources", "app", "git", "cmd", "git.exe")) : [];
+  const more = PLATFORM === "darwin" ? ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/Applications/GitHub Desktop.app/Contents/Resources/app/git/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"]
+    : PLATFORM === "win32" ? [...desktop, "C:\\Program Files\\Git\\cmd\\git.exe"] : [];
+  GIT = ["git", ...more.filter(exists)].find(works) || null;
+  return GIT;
+}
+
 /** Run a command; return stdout, or "" when it fails or is missing. */
 export function run(cmd, args, opts = {}) {
+  if (cmd === "git") { cmd = gitBin(); if (!cmd) return ""; }
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 29, ...opts });
   if (r.error || (r.status !== 0 && !opts.allowFail)) return "";
   return r.stdout || "";
 }
 export function ok(cmd, args) {
+  if (cmd === "git") { cmd = gitBin(); if (!cmd) return false; }
   const r = spawnSync(cmd, args, { encoding: "utf8", stdio: "ignore" });
   return !r.error && r.status === 0;
 }

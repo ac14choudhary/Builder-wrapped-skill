@@ -10,7 +10,7 @@ import { scanAI } from "../scan/ai.mjs";
 import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, ghUser as ghAccount, openUrl, todayLocal } from "../scan/github.mjs";
 import { derive, hideNames, ART } from "../scan/derive.mjs";
 import { brief, applyWords, review } from "../scan/words.mjs";
-import { HOME, addDays, exists, longDate, run } from "../scan/util.mjs";
+import { HOME, addDays, exists, gitBin, longDate, run } from "../scan/util.mjs";
 import { cloudMarker, inContainer, aiHere, othersOf, judge, PROMPT, LOCAL_WAYS } from "../scan/where.mjs";
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -170,6 +170,9 @@ async function scan() {
   // owners of their repos. Only a person has a contribution calendar, so an organization hands over to the next one.
   const hint = flags.login ? String(flags.login) : ghAccount() || loginFromEmail();
   const git = scanGit({ roots, dirs, ...win, login: hint });
+  // Say why a story would come out thin, so the agent can pass it on: git that won't run, or commits under another email
+  if (dirs.length && !gitBin()) say(`Note: found ${dirs.length} git checkout${dirs.length === 1 ? "" : "s"}, but git doesn't run on this computer, so none of their commits can be read. ${process.platform === "darwin" ? "Install Apple's command line tools (xcode-select --install)" : "Install Git from git-scm.com"}, then run this again.`);
+  else if (dirs.length && git.mine.length < 8 && git.others >= 20) say(`Note: only ${git.mine.length} of the commits here are under your git name or email, and ${git.others} are under others. If some of those are yours, pass --login <your GitHub username> or set git config --global user.email to the address you commit with, then run this again.`);
   const logins = [...new Set([hint, ...guessLogins(git.repos)].filter(Boolean))];
   let login = logins[0] || null;
   const ai = scanAI(win);
@@ -181,6 +184,7 @@ async function scan() {
   const name = String(flags.name || (git.identity.name || os.userInfo().username).split(/\s+/)[0]);
   let out = derive({ win, name, git, ai, gh, opts: { role: flags.role, rhythm: flags.rhythm } });
   if (flags["hide-names"]) out = hideNames(out);
+  if (out.story.localOk === false) say(`Note: ${out.story.unit === "contributions" ? "the story counts your GitHub contributions, but " : ""}only ${git.mine.length} commit${git.mine.length === 1 ? " is" : "s are"} on this computer, so the frames about hours, repos, languages and coding agents are left out.`);
   const local = new Set(Object.keys(git.repos).map((r) => r.toLowerCase()));
   const sources = {
     git: { checkouts: git.checkouts, repos: Object.keys(git.repos).length, commits: git.mine.length, roots },
@@ -195,7 +199,7 @@ async function scan() {
   fs.rmSync(path.join(OUT, "words.json"), { force: true }); // words for an earlier scan would point at the wrong commits
   const s = out.story;
   say("");
-  say(`${s.name}: ${s.unit === "contributions" ? `${s.contributions} contributions, ` : ""}${s.commits} commits in ${s.repos} repos, ${s.activeDays} active days.`);
+  say(`${s.name}: ${s.unit === "contributions" ? `${s.contributions} contributions, ` : ""}${s.commits} commits in ${s.repos} repo${s.repos === 1 ? "" : "s"}, ${s.activeDays} active days.`);
   say(`Type: ${s.archetype.join(" ")}. Peak hour ${s.peakHour}:00, busiest day ${s.busiest.date} (${s.busiest.n}), longest streak ${s.streak.n} days.`);
   say(`GitHub: ${gh.source === "none" ? `not used (${gh.reason})` : gh.source}. AI tools: ${ai.tools.map((t) => `${t.name} (${t.activeDays} days)`).join(", ") || "none found"}.`);
   for (const t of sources.tips) say(`Tip: ${t}`);

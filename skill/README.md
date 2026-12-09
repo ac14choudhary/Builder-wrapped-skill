@@ -12,7 +12,7 @@ Your year of building as a short story and a card to keep. It's made on your own
 - **A card** for your builder type: its halftone illustration on the front, which turns to show a woven ring of your year, and your stats on the back.
 - **Images to share.** Save or share the card alone, or your whole year on one page.
 
-Watch it vertical, square or full screen. It works with a keyboard, a screen reader and reduced motion.
+It opens full screen on a laptop and as a vertical story on a phone, and the button at the top right switches between vertical, square and full screen. It works with a keyboard, a screen reader and reduced motion.
 
 ![One frame full screen: a year's commits against the years before](skill/media/full-screen.jpg)
 
