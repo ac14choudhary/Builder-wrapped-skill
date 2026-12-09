@@ -19,7 +19,7 @@ const TS: Record<string, CSSProperties> = {
   lead: { fontFamily: F_SANS, fontWeight: 300, fontSize: 28, lineHeight: "36px", letterSpacing: "-0.01em", textWrap: "balance" } as CSSProperties,
   title: { fontFamily: F_SANS, fontWeight: 300, fontSize: 40, lineHeight: "48px", letterSpacing: "-0.02em", textWrap: "balance" } as CSSProperties,
   stat: { fontFamily: F_SANS, fontWeight: 300, fontSize: 64, lineHeight: "64px", letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" },
-  display: { fontFamily: F_SANS, fontWeight: 300, fontSize: 96, lineHeight: "96px", letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums" },
+  display: { fontFamily: F_SANS, fontWeight: 300, fontSize: 96, lineHeight: "96px", letterSpacing: "-0.04em" }, // names: no tabular figures (below)
   hero: { fontFamily: F_SANS, fontWeight: 300, fontSize: 160, lineHeight: "144px", letterSpacing: "-0.05em", fontVariantNumeric: "tabular-nums" },
   tick: { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, lineHeight: "14px", letterSpacing: "0.08em", textTransform: "uppercase" },
 };
@@ -27,6 +27,8 @@ const TS: Record<string, CSSProperties> = {
 //   hero 160     the frame's one number (fitted down only to fit the column)
 //   display 96   the frame's one name: your name, the flagship, the word of the year, your builder type (fitted)
 //   stat 64      figures in a set (the surfaces, the agents pair, the type's two stats) and a hero's unit
+// Hero and stat count up, so their figures are tabular and don't jitter. Names never are: in Inter, tabular figures also
+// set - . , : ; + ( ) in figure-wide slots, which opened a gap before every hyphen of a repo name ("enterprise -").
 //   title 40     the frame's headline, on its own or right after its number or name
 //   lead 28      quoted words (lyrics), and a prompt or an instruction (guess the hour, tilt the card)
 //   body 20      rows in a list, and the words under a figure
@@ -93,16 +95,16 @@ function CountRaw(p: { to: number; from?: number; d?: number; dur?: number; suff
 }
 const GLYPHS = "01#*+-=/<>";
 function Scramble(p: { text: string; d?: number; dur?: number }) {
-  const r = useReduced();
-  return <><span style={SR}>{p.text}</span><span aria-hidden="true">{r ? p.text : <ScrambleRaw {...p} />}</span></>;
+  const r = useReduced(); const shown = soft(p.text); // drawn with the breaks fitPx planned for; read out whole
+  return <><span style={SR}>{p.text}</span><span aria-hidden="true">{r ? shown : <ScrambleRaw {...p} text={shown} />}</span></>;
 }
 function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
-  const [out, setOut] = useState(p.text.replace(/\S/g, " "));
+  const [out, setOut] = useState(p.text.replace(/[^\s\u200B]/g, " "));
   useEffect(() => {
     let raf = 0; const t0 = performance.now() + (p.d || 0); const dur = p.dur || 900; const n = p.text.length;
     const step = (now: number) => {
       const k = (now - t0) / dur; let s = "";
-      for (let i = 0; i < n; i++) { const ch = p.text[i]; const at = i / n; if (ch === " ") s += " "; else if (k > at + 0.25) s += ch; else if (k > at - 0.05) s += GLYPHS[(Math.floor(now / 50) + i) % GLYPHS.length]; else s += " "; }
+      for (let i = 0; i < n; i++) { const ch = p.text[i]; const at = i / n; if (ch === " " || ch === "\u200B") s += ch; else if (k > at + 0.25) s += ch; else if (k > at - 0.05) s += GLYPHS[(Math.floor(now / 50) + i) % GLYPHS.length]; else s += " "; }
       setOut(s); if (k < 1.3) raf = requestAnimationFrame(step); else setOut(p.text);
     };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
@@ -115,7 +117,12 @@ type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => voi
 type CardSlotProps = { front: string; views: string[]; back: string; backLit?: string; renderImg: (src: string, alt: string) => ReactNode };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
 // Display text is drawn for short words. A long name, repo or role shrinks until it fits the column: on one line
-// down to half its size, then wrapping after spaces and hyphens onto up to `wrap` lines; never below 24px.
+// down to half its size, then wrapping after spaces, hyphens and soft()'s places onto up to `wrap` lines; never below 24px.
+// Where a long name may also break, besides spaces and hyphens: after _ and /, after a dot before a letter, and between
+// the words of a camelCase name of 12 or more letters (iOS or TypeScript never split). Repo names are often one long
+// word, which the browser would cut anywhere ("servi / ce_v2") and the fit below could only shrink to its floor.
+const soft = (s: string) => s.replace(/([_/])(?=\S)/g, "$1\u200B").replace(/\.(?=[A-Za-z])/g, ".\u200B").replace(/\S{12,}/g, (t: string) => t.replace(/(\S[a-z0-9])(?=[A-Z][a-z])/g, "$1\u200B"));
+function Wb(p: { s: string }) { return <>{soft(p.s).split("\u200B").flatMap((x: string, i: number) => (i ? [<wbr key={i} />, x] : [x]))}</>; }
 const FIT_CTX = document.createElement("canvas").getContext("2d");
 type Fit = { max?: number; wrap?: number };
 function fitPx(text: string, base: CSSProperties, o: Fit = {}): number {
@@ -124,7 +131,7 @@ function fitPx(text: string, base: CSSProperties, o: Fit = {}): number {
   FIT_CTX.font = `${base.fontWeight || 400} ${size}px ${base.fontFamily}`;
   const ls = String(base.letterSpacing || "").endsWith("em") ? parseFloat(String(base.letterSpacing)) * size : 0;
   const w = (t: string) => FIT_CTX.measureText(t).width + ls * t.length; const space = w(" ");
-  const words = text.trim().split(/\s+/).map((x: string) => x.replace(/-/g, "-\u0000").split("\u0000").filter(Boolean).map(w));
+  const words = soft(text).trim().split(/\s+/).map((x: string) => x.replace(/-/g, "-\u0000").replace(/\u200B/g, "\u0000").split("\u0000").filter(Boolean).map(w));
   const lines = (k: number) => { let n = 1, x = 0;
     words.forEach((pieces: number[], i: number) => pieces.forEach((pc: number, j: number) => { const pw = pc * k; const g = i > 0 && j === 0 ? space * k : 0;
       if (pw > max) n = 99; else if (x > 0 && x + g + pw > max) { n++; x = pw; } else x += (x > 0 ? g : 0) + pw; }));
@@ -140,6 +147,13 @@ function fitStyle(f: number, base: CSSProperties): CSSProperties {
 const fitSize = (text: string, base: CSSProperties, o?: Fit) => fitStyle(fitPx(text, base, o), base);
 const fitAll = (texts: string[], base: CSSProperties, o?: Fit) => fitStyle(Math.min(...texts.map((t: string) => fitPx(t, base, o))), base);
 const NUM = (v: number) => v.toLocaleString("en-US");
+// shares of a whole, but none under `min`: the ones below it get `min` and the rest share what's left in proportion
+// (the ring's tools, the language bar), so a sliver still gets a segment of its own; legends keep the true numbers
+const spans = (v: number[], min: number): number[] => { const t = v.reduce((a: number, b: number) => a + b, 0) || 1, raw = v.map((x: number) => x / t), lo = raw.map(() => false);
+  for (let k = 0; k <= v.length; k++) { const rest = raw.reduce((a: number, x: number, i: number) => a + (lo[i] ? 0 : x), 0), room = 1 - min * lo.filter(Boolean).length; let moved = false;
+    raw.forEach((x: number, i: number) => { if (!lo[i] && (rest > 0 ? (x / rest) * room : 0) < min) { lo[i] = true; moved = true; } });
+    if (!moved) return raw.map((x: number, i: number) => (lo[i] ? min : (x / rest) * room)); }
+  return raw.map(() => 1 / v.length); };
 const col = (light: boolean, a: number) => (light ? `rgba(26,26,31,${a})` : `rgba(244,237,228,${a})`);
 const fg = (light: boolean) => (light ? INK.riso : INK.paper);
 // Each chapter's tint, taken from its own light, for the progress bars: one bar a frame, the chapters set apart by tint and
@@ -326,7 +340,7 @@ function FrameGitHub(c: FrameCtx) {
 }
 // ---------- 2 · Shipped
 function FrameSurfaces(c: FrameCtx) {
-  const px = Math.min(64, Math.floor(580 / Math.max(1, D.surfaces.length)) - 40); const base = { ...TS.stat, fontSize: px, lineHeight: `${px}px` };
+  const px = Math.min(64, Math.floor(580 / Math.max(1, D.surfaces.length)) - 40); const base = { ...TS.stat, fontSize: px, lineHeight: `${px}px`, fontVariantNumeric: "normal" }; // names, so not tabular
   const row = { ...base, ...fitAll(D.surfaces, base, { max: 270, wrap: 1 }) };
   return <Shell>
     <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.surfacesTitle}</div></Fade>
@@ -356,7 +370,7 @@ function FrameTop5(c: FrameCtx) {
     <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.top5Title}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       {D.top5.map(([r, v]: [string, number], i: number) => <Fade key={r} d={400 + i * 140} y={16}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{r}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{i === 0 ? `${NUM(v)} commits` : NUM(v)}</span></div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}><Wb s={r} /></span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{i === 0 ? `${NUM(v)} commits` : NUM(v)}</span></div>
         <Bar v={v} max={D.top5[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
   </Shell>;
@@ -376,7 +390,7 @@ function RepoRow(p: { k: string; v: string }) {
   const cut = p.v.lastIndexOf(", "); const name = cut > 0 ? p.v.slice(0, cut) : p.v, date = cut > 0 ? p.v.slice(cut + 2) : "";
   return <div style={{ display: "flex", alignItems: "baseline", gap: 24, borderTop: "1px solid rgba(244,237,228,0.16)", paddingTop: 16 }}>
     <div style={{ ...TS.label, width: 80, flex: "none", color: col(false, 0.92) }}>{p.k}</div>
-    <div style={{ minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}>{name}</div>{date ? <div style={{ ...TS.note, color: col(false, 0.88), marginTop: 4 }}>{date}</div> : null}</div>
+    <div style={{ minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}><Wb s={name} /></div>{date ? <div style={{ ...TS.note, color: col(false, 0.88), marginTop: 4 }}>{date}</div> : null}</div>
   </div>;
 }
 // ---------- 3 · Own words
@@ -395,7 +409,7 @@ function FrameLyrics(c: FrameCtx) {
           const words = text.split(" "); const cur = li === i; const past = li < i;
           return <div key={li} data-ko={cur ? "1" : undefined} style={{ height: pitch, display: "flex", flexDirection: "column", justifyContent: "center", gap: 12, opacity: cur ? 1 : 0.2, transition: `opacity 500ms ${EASE}` }}>
             <div data-quote="1" style={{ ...(text.length > 60 ? TS.body : TS.lead), color: INK.paper, ...WP }}>{words.map((w: string, wi: number) => <span key={wi} style={{ opacity: past || (cur && wi / words.length <= k) ? 1 : 0.32, transition: "opacity 180ms linear" }}>{w}{wi < words.length - 1 ? " " : ""}</span>)}</div>
-            <div style={{ ...TS.label, textTransform: "none", letterSpacing: "0.02em", color: cur ? INK.accentSm : col(false, 0.92) }}>{meta}</div>
+            <div style={{ ...TS.label, textTransform: "none", letterSpacing: "0.02em", color: cur ? INK.accentSm : col(false, 0.92) }}><Wb s={meta} /></div>
           </div>; })}
       </div>
     </div>
@@ -428,7 +442,7 @@ function FrameTour(c: FrameCtx) {
       {D.tour.map(([d, t, title, sub]: [string, string, string, string], i: number) => <Fade key={d} d={400 + i * 180} y={16}>
         <div style={{ display: "flex", gap: 24, borderTop: "1px solid rgba(244,237,228,0.16)", paddingTop: 16 }}>
           <div style={{ width: 80, flex: "none" }}><div style={{ ...TS.label, color: i === D.tourHead ? INK.accentSm : INK.paper }}>{d}</div><div style={{ ...TS.label, color: col(false, 0.92), marginTop: 8, whiteSpace: "nowrap" }}>{NB(t)}</div></div>
-          <div><div style={{ ...TS.body, color: INK.paper }}>{title}</div><div style={{ ...TS.note, color: col(false, 0.92), marginTop: 4 }}>{sub}</div></div>
+          <div style={{ minWidth: 0 }}><div style={{ ...TS.body, color: INK.paper }}><Wb s={title} /></div><div style={{ ...TS.note, color: col(false, 0.92), marginTop: 4 }}><Wb s={sub} /></div></div>
         </div></Fade>)}
     </div>
   </Shell>;
@@ -532,6 +546,10 @@ function FrameWeek(c: FrameCtx) {
 // ---------- 7 · How you built
 function FrameLang(c: FrameCtx) {
   const tot = D.langTotal; const colors = [INK.ember, INK.amber, INK.cool, "rgba(244,237,228,0.82)", "rgba(244,237,228,0.36)"];
+  // the bar (phone): each language its share of all your commits, other languages left empty at the end, but never under
+  // a short pill (two round ends and 4 px between), so one with a commit or two doesn't thin to a hairline beside its gaps
+  const vals = D.langs.map(([, v]: [string, number]) => v); const shown = Math.min(1, vals.reduce((a: number, b: number) => a + b, 0) / (tot || 1));
+  const room = 326 - 4 * (vals.length - 1); const share = spans(vals, 16 / (room * shown)).map((f: number) => f * shown * room);
   const on = useLater(1300);
   return <Shell solo sideLast>
     <Fade d={100} ko><Label>Languages · by commit</Label></Fade>
@@ -542,7 +560,7 @@ function FrameLang(c: FrameCtx) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><Later d={900 + i * 100 + 700} style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</Later></div>
         <Bar v={v} max={D.langs[0][1]} color={colors[i]} d={900 + i * 100} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div> : <Fade d={1300} ko>
-      <div style={{ display: "flex", gap: 4, height: 12 }}>{D.langs.map(([l, v]: [string, number], i: number) => <div key={l} style={{ height: 12, borderRadius: 6, background: colors[i], width: on ? `${(v / tot) * 100}%` : "0%", transition: `width 900ms ${EASE} ${i * 80}ms` }} />)}</div>
+      <div style={{ display: "flex", gap: 4, height: 12 }}>{D.langs.map(([l]: [string, number], i: number) => <div key={l} style={{ height: 12, borderRadius: 6, flex: "none", background: colors[i], width: on ? share[i] : 0, transition: `width 900ms ${EASE} ${i * 80}ms` }} />)}</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 24px", marginTop: 24 }}>{D.langs.map(([l, v]: [string, number], i: number) => <span key={l} style={{ ...TS.label, color: col(false, 0.92), display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: colors[i] }} />{l} {NUM(v)}</span>)}</div>
     </Fade>}
   </Shell>;
@@ -587,13 +605,18 @@ function Chip(p: { name: string; i: number; size: number }) {
 }
 function HarnessRing(p: { tools: Tool[]; size: number; pct: number[] }) {
   const S = p.size, C = S / 2, chip = 40, sw = S > 300 ? 24 : 20, R = C - chip - 10 - sw / 2, on = useLater(500), T = 1300;
-  const tot = p.tools.reduce((a: number, t: Tool) => a + t.days, 0) || 1, gap = p.tools.length > 1 ? 3 / 360 : 0; // a little ring left open between segments
+  const n = p.tools.length, L = 2 * Math.PI * R, gap = n > 1 ? 3 / 360 : 0; // a little ring left open between segments
+  // a tool with a sliver of the days still gets a short pill of its own (its two round ends and 4 px between them), so
+  // small segments never shrink to dots that run into each other and their chips stay beside them; the legend keeps the
+  // true percentages
+  const share = spans(p.tools.map((t: Tool) => t.days), n > 1 ? gap + (sw + 4) / L : 0);
   const inv = (s: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, s))); // when an ease-out sweep reaches s of the ring
   const at = (a: number, r: number) => { const th = a * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(th) * r, C + Math.sin(th) * r]; };
-  let cum = 0; const segs = p.tools.map((t: Tool) => { const a0 = cum / tot; cum += t.days; return { a0, a1: cum / tot }; });
+  let cum = 0; const segs = share.map((f: number) => { const a0 = cum; cum += f; return { a0, a1: cum }; });
   const Rc = R + sw / 2 + 10 + chip / 2, sep = (chip + 8) / (2 * Math.PI * Rc); const mids = segs.map((g: { a0: number; a1: number }) => (g.a0 + g.a1) / 2);
   for (let k = 0; k < 24 && mids.length > 1; k++) for (let i = 0; i < mids.length; i++) { const j = (i + 1) % mids.length; let d = mids[j] - mids[i]; if (j === 0) d += 1; if (d < sep) { const push = (sep - d) / 2; mids[i] -= push; mids[j] += push; } } // keep chips from touching
-  const path = (a0: number, a1: number) => { const cap = sw / 2 / (2 * Math.PI * R); let s0 = a0 + gap / 2 + cap, s1 = a1 - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + a1) / 2;
+  const path = (a0: number, a1: number) => { if (n === 1) { const [x0, y0] = at(0, R), [x1, y1] = at(0.5, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 1 1 ${x1.toFixed(2)} ${y1.toFixed(2)}A${R} ${R} 0 1 1 ${x0.toFixed(2)} ${y0.toFixed(2)}`; } // one tool: a closed ring, no seam where its ends meet
+    const cap = sw / 2 / L; let s0 = a0 + gap / 2 + cap, s1 = a1 - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + a1) / 2;
     if (s1 - s0 > 0.999) s1 = s0 + 0.999; const [x0, y0] = at(s0, R), [x1, y1] = at(s1, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${s1 - s0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
   const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
   return <svg data-ko="1" role="img" aria-label={`Share of the days each AI tool was used: ${p.tools.map((t: Tool, i: number) => `${t.name} ${p.pct[i]}%`).join(", ")}`} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible", alignSelf: "center" }}>
@@ -629,7 +652,7 @@ function FrameArchetype(c: FrameCtx) {
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, ...fitAll(D.archetype, TS.display, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
     <Fade d={1700} ko><div style={{ display: "grid", gridTemplateColumns: "minmax(120px, max-content) 1fr", columnGap: 16, rowGap: 24, alignItems: "baseline" }}>
-      {[D.archetypeStats[1], D.archetypeStats[0]].map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}>{l}</span>])}
+      {[D.archetypeStats[1], D.archetypeStats[0]].map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}><Wb s={l} /></span>])}
     </div></Fade>
   </Shell>;
 }
