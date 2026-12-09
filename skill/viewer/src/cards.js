@@ -351,19 +351,30 @@
       o.shadowColor = "rgba(26,26,31,0.16)"; o.shadowBlur = 6; o.shadowOffsetY = 2; o.fillStyle = "#000"; o.fill(hole, "evenodd"); o.restore();
       g = o.createLinearGradient(x, y, x + w * 0.4, y + h); g.addColorStop(0, "rgba(255,255,255,0.14)"); g.addColorStop(1, "rgba(255,255,255,0)"); o.fillStyle = g; o.fill(p);
     }
+    // A tile with nothing to show (no hours, surfaces, flagship or languages: say a year that's mostly on GitHub, with
+    // few commits on this computer, d.localOk false) shows what the year's days do have: the peak month, active days,
+    // the share on weekends and the weekdays. So no tile is ever empty.
+    const own = d.localOk !== false, lsum = (d.languages || []).reduce((s, l) => s + l[1], 0);
+    const alt = { peak: !(own && d.hours.some((v) => v > 0)) && !!d.months && d.months.some((m) => m[1] > 0), surf: !d.surfaces.length && d.activeDays > 0,
+      flag: !(own && d.flagship && d.flagship.share > 0) && d.weekendShare != null, lang: !(own && lsum > 0) && !!d.weekdays && d.weekdays.some((v) => v[1] > 0) };
+    const pm = alt.peak ? d.months.reduce((b, m, i, a) => (m[1] > a[b][1] ? i : b), 0) : 0;
+    const DAYNAME = { Sun: "Sunday", Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday" };
     // ---- the pictures, one ink each
-    { const [x, y, w, h] = box(tiles.peak), hrs = d.hours, mx = Math.max(1, ...hrs), bw = 6, pitch = (w - 2 * P - bw) / 23, base = y + h - P; // 24 hours, the peak in ink A
-      for (let i = 0; i < 24; i++) { const bx = x + P + i * pitch;
+    { const [x, y, w, h] = box(tiles.peak), hrs = alt.peak ? d.months.map((m) => m[1]) : d.hours, mx = Math.max(1, ...hrs), bw = alt.peak ? 10 : 6, pitch = (w - 2 * P - bw) / (hrs.length - 1), base = y + h - P; // 24 hours (or the months), the peak in ink A
+      for (let i = 0; i < hrs.length; i++) { const bx = x + P + i * pitch;
         if (!hrs[i]) { o.fillStyle = inkB(0.32); o.beginPath(); o.arc(bx + bw / 2, base - 1.5, 1.5, 0, 7); o.fill(); continue; }
-        const bh = 6 + 14 * (hrs[i] / mx); o.fillStyle = i === d.peakHour ? inkA() : inkB(); o.beginPath(); o.roundRect(bx, base - bh, bw, bh, 3); o.fill(); } }
+        const bh = 6 + 14 * (hrs[i] / mx); o.fillStyle = i === (alt.peak ? pm : d.peakHour) ? inkA() : inkB(); o.beginPath(); o.roundRect(bx, base - bh, bw, bh, 3); o.fill(); } }
     { const [x, y, w, h] = box(tiles.streak), n = Math.max(1, Math.min(d.streak, 366)), room = w - 2 * P; // a dot a day, wrapped like the story's streak, the last in ink A
       let pitch = 10, per = 1, rows = 1; for (pitch of [10, 8, 6, 5, 4]) { per = Math.floor((room - pitch * 0.7) / pitch) + 1; rows = Math.ceil(n / per); if (rows * pitch <= 30) break; }
       const r = pitch * 0.35, top = y + h - P - (rows - 1) * pitch - r;
       for (let i = 0; i < n; i++) { o.fillStyle = i === n - 1 ? inkA() : inkB(); o.beginPath(); o.arc(x + P + r + (i % per) * pitch, top + Math.floor(i / per) * pitch, r, 0, 7); o.fill(); } }
     { const [x, y, w, h] = box(tiles.flag), bx = x + P, bwid = w - 2 * P, by = y + h - P - 12; // share of commits
       o.fillStyle = inkB(0.24); o.beginPath(); o.roundRect(bx, by, bwid, 12, 6); o.fill();
-      o.fillStyle = inkA(); o.beginPath(); o.roundRect(bx, by, Math.max(12, bwid * Math.min(1, d.flagship.share)), 12, 6); o.fill(); }
-    const langs = d.languages, tot = langs.reduce((s, l) => s + l[1], 0) || 1, langAl = (i) => (i === 0 ? 1 : [0.92, 0.66, 0.44, 0.28][i - 1] ?? 0.24);
+      o.fillStyle = inkA(); o.beginPath(); o.roundRect(bx, by, Math.max(12, bwid * Math.min(1, alt.flag ? d.weekendShare : d.flagship.share)), 12, 6); o.fill(); }
+    if (alt.surf) { const [x, y, w, h] = box(tiles.surf), bx = x + P, bwid = w - 2 * P, by = y + h - P - 12; // the share of the window's days with work on them
+      o.fillStyle = inkB(0.24); o.beginPath(); o.roundRect(bx, by, bwid, 12, 6); o.fill();
+      o.fillStyle = inkA(); o.beginPath(); o.roundRect(bx, by, Math.max(12, bwid * Math.min(1, d.activeDays / (d.windowDays || 365))), 12, 6); o.fill(); }
+    const langs = alt.lang ? [...d.weekdays].sort((a, b) => b[1] - a[1]) : lsum ? d.languages : [["None", 1]], tot = langs.reduce((s, l) => s + l[1], 0) || 1, langAl = (i) => (i === 0 ? 1 : [0.92, 0.66, 0.44, 0.28][i - 1] ?? 0.24);
     { const [x, y, w, h] = box(tiles.lang), gap = 4, bwid = w - 2 * P - gap * (langs.length - 1); let cx = x + P; // one bar, split by commits
       langs.forEach((l, i) => { const lw = Math.max(4, bwid * (l[1] / tot)); o.fillStyle = i === 0 ? inkA() : inkB(langAl(i)); o.beginPath(); o.roundRect(cx, y + h - P - 12, lw, 12, 6); o.fill(); cx += lw + gap; }); }
     const SHAPE = { Web: [16, 11, 2.5], iOS: [9, 16, 2.5], Android: [9, 16, 2.5], Watch: [11, 13, 3.5], Expo: [14, 14, 7], Mac: [14, 14, 4], Desktop: [16, 11, 2.5] };
@@ -383,25 +394,27 @@
       coat(o, 1, 0.26, (c) => c.drawImage(shine.c, 0, 0)); }
     const lit = mk(), l = lit.getContext("2d"); l.drawImage(out, 0, 0); l.save(); l.clip(card);
     coat(l, 0.74, 0.18, (c) => { c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }); l.restore();
+    // the Builder Wrapped mark, the same as the story's, the site's and the card front's: a 3×3 grid of Bayer dots, ember at the centre
+    const mark = (o, x, y, s) => { const c = (s * 3) / 11, p = (s * 4) / 11; o.save(); [0, 5, 2, 7, 4, 1, 3, 8, 6].forEach((v, k) => { o.globalAlpha = v === 4 ? 1 : 0.35 + v * 0.08; o.fillStyle = v === 4 ? "#FF6B3D" : INK; o.fillRect(x + (k % 3) * p, y + Math.floor(k / 3) * p, c, c); }); o.restore(); };
     // ---- type, one ink (on the card and on its lit copy)
     const type = (o) => {
     o.fillStyle = INK; o.textBaseline = "alphabetic";
     const label = (t, x, y, opts = {}) => { o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.9px"; o.textAlign = opts.right ? "right" : "left"; o.fillText(t.toUpperCase(), x, y); o.textAlign = "left"; o.letterSpacing = "0px"; };
     const clip1 = (t, font, maxW, ls = "0px") => { o.font = font; o.letterSpacing = ls; let s = t; if (o.measureText(t).width > maxW) { while (s.length > 1 && o.measureText(s + "…").width > maxW) s = s.slice(0, -1); s = s.trimEnd() + "…"; } o.letterSpacing = "0px"; return s; };
     const val = (t, x, y, s) => { o.font = `600 ${s}px ${FONT.sans}`; o.letterSpacing = `${(-0.03 * s).toFixed(1)}px`; o.fillText(t, x, y); o.letterSpacing = "0px"; };
-    o.font = `500 14px ${FONT.mono}`; o.letterSpacing = "1.1px"; o.fillText("BUILDER WRAPPED", M, 64); o.textAlign = "right"; o.fillText(String(d.year), W - M, 64); o.textAlign = "left"; o.letterSpacing = "0px";
+    o.font = `500 14px ${FONT.mono}`; o.letterSpacing = "1.1px"; mark(o, M, 52, 14); o.fillText("BUILDER WRAPPED", M + 24, 64); o.textAlign = "right"; o.fillText(String(d.year), W - M, 64); o.textAlign = "left"; o.letterSpacing = "0px";
     const title = d.title || `The ${R.label} ${N.label}`, ts = fitSize(o, title, (s) => `italic 400 ${s}px ${FONT.serif}`, [44, 40, 36, 32], W - 2 * M);
     o.font = `italic 400 ${ts}px ${FONT.serif}`; o.fillText(title, M - 2, 128);
     o.font = `500 18px ${FONT.sans}`; o.fillText(d.login ? `${d.name} · @${d.login}` : d.name, M, 160);
     const LB = P + 10, VB = 80; // label and value baselines inside a tile
     { const [x, y, w, h] = box(tiles.hero), n = String(d.contributions), ns = fitSize(o, n, (s) => `600 ${s}px ${FONT.sans}`, [112, 100, 88, 76, 64], w - 2 * P);
       label(d.unit || "Contributions", x + P, y + LB); val(n, x + P - 4, y + h - P - 40, ns); label(`${d.prev} the year before`, x + P, y + h - P); }
-    { const [x, y] = box(tiles.peak); label("Peak hour", x + P, y + LB); val(hourLabel(d.peakHour), x + P - 2, y + VB, 44); }
+    { const [x, y] = box(tiles.peak); label(alt.peak ? "Peak month" : "Peak hour", x + P, y + LB); val(alt.peak ? d.months[pm][0] : hourLabel(d.peakHour), x + P - 2, y + VB, 44); }
     { const [x, y] = box(tiles.streak); label("Longest streak", x + P, y + LB); val(`${d.streak} ${d.streak === 1 ? "day" : "days"}`, x + P - 2, y + VB, 44); }
-    { const [x, y, w] = box(tiles.surf), list = d.surfaces.slice(0, 5); label("Surfaces", x + P, y + LB); val(String(list.length), x + P - 2, y + VB, 44);
+    { const [x, y, w] = box(tiles.surf), list = d.surfaces.slice(0, 5); label(alt.surf ? "Active days" : "Surfaces", x + P, y + LB); val(String(alt.surf ? d.activeDays : list.length), x + P - 2, y + VB, 44);
       list.forEach((s, i) => { const [lx, b] = surfX(i); const f = `500 14px ${FONT.sans}`, t = clip1(s, f, x + w - P - lx - 24); o.font = f; o.fillText(t, lx + 24, b); }); }
-    { const [x, y, w] = box(tiles.flag); label(clip1(`Flagship · ${d.flagship.name}`.toUpperCase(), `500 13px ${FONT.mono}`, w - 2 * P, "0.9px"), x + P, y + LB); val(`${Math.round(d.flagship.share * 100)}%`, x + P - 2, y + VB, 44); }
-    { const [x, y, w] = box(tiles.lang); label("Languages by commit", x + P, y + LB); val(`${langs[0][0]} ${Math.round((langs[0][1] / tot) * 100)}%`, x + P - 2, y + VB, 44);
+    { const [x, y, w] = box(tiles.flag); label(alt.flag ? "On weekends" : clip1(`Flagship · ${d.flagship.name}`.toUpperCase(), `500 13px ${FONT.mono}`, w - 2 * P, "0.9px"), x + P, y + LB); val(`${Math.round((alt.flag ? d.weekendShare : d.flagship.share) * 100)}%`, x + P - 2, y + VB, 44); }
+    { const [x, y, w] = box(tiles.lang); label(alt.lang ? `${d.unit || "Contributions"} by weekday` : "Languages by commit", x + P, y + LB); val(`${alt.lang ? DAYNAME[langs[0][0]] || langs[0][0] : langs[0][0]} ${Math.round((langs[0][1] / tot) * 100)}%`, x + P - 2, y + VB, 44);
       // the rest as a key on the label line, right-aligned, each with its swatch; drop from the end until it fits
       o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.4px"; const room = w - 2 * P - 220; let keys = langs.slice(1, 5).map((l, j) => [`${l[0]} ${Math.round((l[1] / tot) * 100)}%`, j + 1]);
       const span = (ks) => ks.reduce((s, [t]) => s + o.measureText(t).width + 14, 0) + (ks.length - 1) * 18; while (keys.length && span(keys) > room) keys = keys.slice(0, -1);

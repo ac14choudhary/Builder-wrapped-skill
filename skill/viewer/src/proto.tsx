@@ -226,7 +226,7 @@ function Bar(p: { v: number; max: number; color: string; d?: number; track: stri
 }
 
 // ---------- 0 · Compile
-// Press to start, and keep pressing: the orb (drawn by the fx layer, createFx) fills only while it's held, and letting go before
+// Press and hold to start: the orb (drawn by the fx layer, createFx) fills only while it's held, and letting go before
 // it's full drains it back, so the start builds anticipation. Full, it bursts into glyphs and a wave that carries into
 // the first story frame. Enter or Space (and a screen reader's activate) still run it on their own: holding a key for
 // two seconds would be a timing barrier.
@@ -257,7 +257,7 @@ function FrameCompile(c: FrameCtx) {
   return <Shell single>
     <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year as a builder.</div></Fade>
     <Fade d={300} style={{ position: "absolute", left: 0, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <button data-interactive="1" data-start="1" aria-label="Press to start your Builder Wrapped, and keep pressing until it fills" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
+      <button data-interactive="1" data-start="1" aria-label="Press and hold to start your Builder Wrapped, until the circle fills" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
         style={{ all: "unset", position: "relative", width: 320, height: 320, borderRadius: 160, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: holding.current && !burst ? "scale(0.96)" : "scale(1)", opacity: burst ? 0 : 1, transition: `transform 200ms ${EASE}, opacity 300ms linear`, touchAction: "none", outlineOffset: 4 }}>
         <svg width={320} height={320} viewBox="0 0 320 320" style={{ position: "absolute", inset: 0 }}>
           <circle cx={160} cy={160} r={RING} fill="none" stroke="rgba(244,237,228,0.14)" strokeWidth={1.5} strokeDasharray="1 7" strokeLinecap="round" />
@@ -266,7 +266,7 @@ function FrameCompile(c: FrameCtx) {
         <span style={{ position: "absolute", left: 0, right: 0, top: 160 - 24, height: 48, display: "flex", alignItems: "center", justifyContent: "center", color: INK.paper }}>
           <span ref={mid} style={{ display: "inline-flex", flexDirection: "column", alignItems: "center" }}>
             {prog > 0.01 ? <span style={{ ...TS.lead, fontVariantNumeric: "tabular-nums" }}>{Math.round(prog * 100)}%</span>
-              : <><span style={{ ...TS.label, lineHeight: "20px" }}>{hint ? "Keep" : "Press"}</span><span style={{ ...TS.label, lineHeight: "20px" }}>{hint ? "pressing" : "to start"}</span></>}
+              : (hint ? ["Keep", "holding"] : ["Press", "and hold", "to start"]).map((t: string) => <span key={t} style={{ ...TS.label, lineHeight: "20px" }}>{t}</span>)} {/* three short lines, so the clearing they keep in the orb stays the size it was */}
           </span>
         </span>
       </button>
@@ -1263,7 +1263,7 @@ const SCENE_NAME: Record<number, string> = { 0: "Compile", 1: "Glow-up", 2: "Shi
 const SCENE_TRANS: Record<number, TransKind> = { 0: "dither", 1: "dither", 2: "wipe", 3: "dissolve", 4: "dither", 5: "wipe", 7: "dissolve", 8: "dither", 9: "wipe" };
 type FrameOpt = FrameDef & { when?: boolean };
 const ALL_FRAMES: FrameOpt[] = [
-  { scene: 0, name: "Press to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
+  { scene: 0, name: "Press and hold to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
   { scene: 0, name: "Build complete", dur: 4500, render: (c: FrameCtx) => <FrameReady {...c} /> },
   { scene: 1, name: `${NUM(D.contributions)} ${D.contributions === 1 ? String(D.unit).replace(/s$/, "") : D.unit}`, dur: 6500, render: (c: FrameCtx) => <FrameGlow {...c} /> },
   { scene: 1, name: `${D.surge.range} surge`, dur: 6500, when: D.months.filter((m: [string, number]) => m[1] > 0).length >= 2, render: (c: FrameCtx) => <FrameSurge {...c} /> },

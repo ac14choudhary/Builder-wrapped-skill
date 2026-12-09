@@ -1,6 +1,7 @@
 // ---- entry: paint the card from your data with the lenticular card painter, then play the story.
 // Every image is drawn from data already in the page, so Save works straight from disk.
 declare const CARD_FONTS: [string, string, string, string][];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const NOUN: Record<string, string> = { shapeshifter: "shapeshifter", sparkplug: "sketchbook", captain: "flagship", architect: "gardener", perfectionist: "refiner", maestro: "conductor", headliner: "crowd", tagteam: "pair" };
 const IMG = (src: string, alt: string) => (src ? <img src={src} alt={alt} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null);
 async function paintCard(): Promise<CardSlotProps> {
@@ -24,8 +25,11 @@ async function paintCard(): Promise<CardSlotProps> {
   const bc = g.BuilderCards.back({
     rhythm: card.rhythm, noun: NOUN[card.id] || "shapeshifter", login: "", name: D.name, year: D.year, unit: D.unit === "contributions" ? "Contributions" : "Commits",
     contributions: D.contributions, prev: D.prev, peakHour: D.peakHour, hours: D.hours, streak: D.streak.n, surfaces: D.surfaces.slice(0, 5),
-    flagship: { name: D.flagship.name, share: D.flagship.share / 100 }, languages: tot ? D.langs.slice(0, 5) : [["None", 1]],
-    title: `The ${D.archetype.join(" ")}`, footer: `${D.window} · this computer`, serialText: `No. ${card.serial}`,
+    flagship: { name: D.flagship.name, share: D.flagship.share / 100 }, languages: tot ? D.langs.slice(0, 5) : [],
+    title: `The ${D.archetype.join(" ")}`, footer: `${D.window} · ${D.unit !== "contributions" ? "this computer" : D.localOk === false ? "GitHub" : "GitHub and this computer"}`, serialText: card.serial, // the same number as the front's
+    // for the tiles a thin year can't fill (cards.js back): the window's days, and its months by name
+    localOk: D.localOk, activeDays: D.activeDays, windowDays: Math.round((Date.parse(D.to) - Date.parse(D.from)) / 864e5) + 1 || 365, weekendShare: D.weekendShare / 100, weekdays: D.weekdays,
+    months: D.months.map((m: [string, number], i: number) => [MONTHS[(Number(String(D.from).slice(5, 7)) - 1 + i) % 12] || m[0], m[1]]),
     why: [`Why this card: ${D.archetypeStats[1].join(" ")},`, `and ${D.archetypeStats[0].join(" ")}.`], // in the name's order: when, then what
   });
   return { front: faces[0], views: live ? [] : faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG, live };

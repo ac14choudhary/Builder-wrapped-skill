@@ -41,12 +41,15 @@
     if (rhythm === "steady") { for (let i = -1; i <= 1; i++) { o.beginPath(); o.arc(x + i * 7 * k, y, 2.8 * k, 0, 7); o.fill(); } }
     o.restore();
   }
-  function bwMark(o, x, y, s, dark) {                    // small Builder Wrapped mark: two overprinted circles, x,y = top-left
-    o.save(); o.globalCompositeOperation = dark ? "screen" : "multiply"; o.fillStyle = EMBER; o.beginPath(); o.arc(x + s * .3, y + s / 2, s * .3, 0, 7); o.fill();
-    o.fillStyle = TEAL; o.beginPath(); o.arc(x + s * .7, y + s / 2, s * .3, 0, 7); o.fill(); o.restore();
+  // the Builder Wrapped mark, the same as the story's and the site's: a 3×3 grid of Bayer dots in the ink, ember at the
+  // centre (#FF6B3D, the brand's, not the card's print ember); x,y = top-left
+  function bwMark(o, x, y, s, ink) {
+    const c = (s * 3) / 11, p = (s * 4) / 11; o.save();
+    [0, 5, 2, 7, 4, 1, 3, 8, 6].forEach((v, k) => { o.globalAlpha = v === 4 ? 1 : 0.35 + v * 0.08; o.fillStyle = v === 4 ? "#FF6B3D" : ink; o.fillRect(x + (k % 3) * p, y + Math.floor(k / 3) * p, c, c); });
+    o.restore();
   }
   function footer(o, d, T, ink, soft, withLabel) {
-    bwMark(o, M, 949, 16, ink === PAPER); mono(o, d.brand || "BUILDER WRAPPED 2026", M + 24, 960, "left", soft);
+    bwMark(o, M, 949, 13, soft); /* in the words' own ink, as in the story and on the site: never heavier than its name */ mono(o, d.brand || "BUILDER WRAPPED 2026", M + 24, 960, "left", soft);
     const txt = [d.example ? "EXAMPLE" : null, withLabel ? T.label : null, d.serial].filter(Boolean).join(" · ");
     mono(o, txt, W - M - 28, 960, "right", soft); glyph(o, d.rhythm, W - M - 10, 955, 20, ink);
   }

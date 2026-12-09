@@ -2,7 +2,7 @@
 
 Your year of building as a short story and a card to keep. It's made on your own computer from what's already there: your git history, your project files and the logs your AI coding tools keep. Nothing is uploaded. There's no account and no server; you get a page that opens from disk.
 
-![Four frames of a Builder Wrapped: press to start, the hours you build, the AI tools you used, and your card](skill/media/story.jpg)
+![Four frames of a Builder Wrapped: press and hold to start, the hours you build, the AI tools you used, and your card](skill/media/story.jpg)
 
 <sub>Shown with example data.</sub>
 
