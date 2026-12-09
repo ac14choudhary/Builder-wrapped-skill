@@ -5,12 +5,12 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 const NOUN: Record<string, string> = { shapeshifter: "shapeshifter", sparkplug: "sketchbook", captain: "flagship", architect: "gardener", perfectionist: "refiner", maestro: "conductor", headliner: "crowd", tagteam: "pair" };
 const IMG = (src: string, alt: string) => (src ? <img src={src} alt={alt} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null);
 async function paintCard(): Promise<CardSlotProps> {
-  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement & { lit?: HTMLCanvasElement } };
+  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown, S?: number) => HTMLCanvasElement & { lit?: HTMLCanvasElement } };
     CardTarot?: { paint: (d: unknown, load: (s: string) => Promise<HTMLImageElement>, S?: number) => Promise<{ base: HTMLCanvasElement[]; win: HTMLCanvasElement[] }> } };
   await Promise.all(CARD_FONTS.map(async ([fam, style, weight, b64]) => { try { const f = new FontFace(fam, `url(data:font/woff2;base64,${b64})`, { style, weight }); (document.fonts as unknown as { add: (x: FontFace) => void }).add(await f.load()); } catch { /* falls back to system fonts */ } }));
   const card = BWD.card, art = BWD.art || {};
   const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = art[src] || src; });
-  // The tarot front: both views at twice the layout (sharp at full screen), the ring from this year's days and hours.
+  // The tarot front: both views at twice the layout (sharp when the card is enlarged), the ring from this year's days and hours.
   // A Shapeshifter's ring has a lobe per surface shipped to, a Maestro's one per AI tool (3 or more).
   let live: LiveCard | undefined; let faces: string[] = [];
   if (g.CardTarot && /^tarot-/.test(card.art[0] || "")) {
@@ -31,8 +31,9 @@ async function paintCard(): Promise<CardSlotProps> {
     localOk: D.localOk, activeDays: D.activeDays, windowDays: Math.round((Date.parse(D.to) - Date.parse(D.from)) / 864e5) + 1 || 365, weekendShare: D.weekendShare / 100, weekdays: D.weekdays,
     months: D.months.map((m: [string, number], i: number) => [MONTHS[(Number(String(D.from).slice(5, 7)) - 1 + i) % 12] || m[0], m[1]]),
     why: [`Why this card: ${D.archetypeStats[1].join(" ")},`, `and ${D.archetypeStats[0].join(" ")}.`], // in the name's order: when, then what
-  });
-  return { front: faces[0], views: live ? [] : faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG, live };
+  }, 2); // at twice the layout, like the front: sharp when enlarged and in the shared picture of the back
+  const url = (c: HTMLCanvasElement) => new Promise<string>((res) => c.toBlob((b: Blob | null) => res(b ? URL.createObjectURL(b) : c.toDataURL("image/png")), "image/png"));
+  return { front: faces[0], views: live ? [] : faces, back: await url(bc), backLit: bc.lit ? await url(bc.lit) : "", renderImg: IMG, live };
 }
 function App() {
   const [card, setCard] = useState<CardSlotProps>({ front: "", views: [], back: "", renderImg: IMG });

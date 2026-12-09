@@ -35,7 +35,7 @@
   function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   function mk(w = W, h = H) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
-  function layer() { const c = mk(); return { c, x: c.getContext("2d", { willReadFrequently: true }) }; }
+  function layer(S = 1) { const c = mk(W * S, H * S), x = c.getContext("2d", { willReadFrequently: true }); if (S !== 1) x.scale(S, S); return { c, x }; } // S: pixels per card px
   function layers() { return { a: { s: layer(), t: layer() }, b: { s: layer(), t: layer() } }; }
   const K = (a) => `rgba(0,0,0,${a})`;
   function rr(x, y, w, h, r) { const p = new Path2D(); p.roundRect(x - w / 2, y - h / 2, w, h, r); return p; }
@@ -329,10 +329,11 @@
 
   /** Card back: glossy plastic with matte stat tiles. The body is smooth and lit from the top left, with no grain;
       only the tiles carry a fine grain (a matte coat), painted under the type so every word stays crisp.
-      Every tile keeps 24 px inside: label on top, value under it, its picture on the bottom line. */
-  function back(d) {
+      Every tile keeps 24 px inside: label on top, value under it, its picture on the bottom line.
+      S paints it at S× the pixels (the story asks for 2, so the back stays sharp enlarged and in the shared picture). */
+  function back(d, S = 1) {
     const R = RHYTHMS[d.rhythm], N = NOUNS[d.noun], seed = hashStr(d.login + "back");
-    const out = mk(), o = out.getContext("2d", { willReadFrequently: true }), mask = layer(), shine = layer();
+    const out = mk(W * S, H * S), o = out.getContext("2d", { willReadFrequently: true }), mask = layer(S), shine = layer(S); o.scale(S, S);
     const P = 24, TR = 20, col = 144, gut = 16, X = (c) => M + c * (col + gut), Wd = (n) => n * col + (n - 1) * gut;
     const tiles = { hero: [0, 192, 2, 2], peak: [2, 192, 2, 1], streak: [2, 352, 2, 1], surf: [0, 512, 2, 1], flag: [2, 512, 2, 1], lang: [0, 672, 4, 1] };
     const box = (t) => [X(t[0]), t[1], Wd(t[2]), t[3] * col + (t[3] - 1) * gut];
@@ -348,7 +349,7 @@
       const p = tilePath(k), [x, y, w, h] = box(tiles[k]);
       o.fillStyle = k === "hero" ? inkA() : tint; o.fill(p); mask.x.fill(p);
       o.save(); o.clip(p); const hole = new Path2D(); hole.rect(x - 40, y - 40, w + 80, h + 80); hole.roundRect(x, y, w, h, TR);
-      o.shadowColor = "rgba(26,26,31,0.16)"; o.shadowBlur = 6; o.shadowOffsetY = 2; o.fillStyle = "#000"; o.fill(hole, "evenodd"); o.restore();
+      o.shadowColor = "rgba(26,26,31,0.16)"; o.shadowBlur = 6 * S; o.shadowOffsetY = 2 * S; /* shadows are in pixels: the scale doesn't reach them */ o.fillStyle = "#000"; o.fill(hole, "evenodd"); o.restore();
       g = o.createLinearGradient(x, y, x + w * 0.4, y + h); g.addColorStop(0, "rgba(255,255,255,0.14)"); g.addColorStop(1, "rgba(255,255,255,0)"); o.fillStyle = g; o.fill(p);
     }
     // A tile with nothing to show (no hours, surfaces, flagship or languages: say a year that's mostly on GitHub, with
@@ -391,8 +392,8 @@
     { const s = shine.x;
       g = s.createRadialGradient(W * 0.16, H * 0.04, 0, W * 0.16, H * 0.04, 640); g.addColorStop(0, "rgba(255,255,255,0.75)"); g.addColorStop(0.5, "rgba(255,255,255,0.18)"); g.addColorStop(1, "rgba(255,255,255,0)"); s.fillStyle = g; s.fillRect(0, 0, W, H);
       g = s.createLinearGradient(0, H * 0.7, 0, H); g.addColorStop(0, "rgba(26,26,31,0)"); g.addColorStop(1, "rgba(26,26,31,0.05)"); s.fillStyle = g; s.fillRect(0, 0, W, H);
-      coat(o, 1, 0.26, (c) => c.drawImage(shine.c, 0, 0)); }
-    const lit = mk(), l = lit.getContext("2d"); l.drawImage(out, 0, 0); l.save(); l.clip(card);
+      coat(o, 1, 0.26, (c) => c.drawImage(shine.c, 0, 0, W, H)); }
+    const lit = mk(W * S, H * S), l = lit.getContext("2d"); l.drawImage(out, 0, 0); l.scale(S, S); l.save(); l.clip(card);
     coat(l, 0.74, 0.18, (c) => { c.fillStyle = "#fff"; c.fillRect(0, 0, W, H); }); l.restore();
     // the Builder Wrapped mark, the same as the story's, the site's and the card front's: a 3×3 grid of Bayer dots, ember at the centre
     const mark = (o, x, y, s) => { const c = (s * 3) / 11, p = (s * 4) / 11; o.save(); [0, 5, 2, 7, 4, 1, 3, 8, 6].forEach((v, k) => { o.globalAlpha = v === 4 ? 1 : 0.35 + v * 0.08; o.fillStyle = v === 4 ? "#FF6B3D" : INK; o.fillRect(x + (k % 3) * p, y + Math.floor(k / 3) * p, c, c); }); o.restore(); };
@@ -438,7 +439,7 @@
   }
   // a fine mono grain only where the mask is painted
   function grainIn(ctx, maskCtx, seed, amount) {
-    const img = ctx.getImageData(0, 0, W, H), p = img.data, m = maskCtx.getImageData(0, 0, W, H).data, r = rng(seed);
+    const w = ctx.canvas.width, h = ctx.canvas.height, img = ctx.getImageData(0, 0, w, h), p = img.data, m = maskCtx.getImageData(0, 0, w, h).data, r = rng(seed);
     for (let i = 0; i < p.length; i += 4) { const a = m[i + 3] / 255; if (!a) continue;
       const n = Math.sqrt(-2 * Math.log(Math.max(r(), 1e-6))) * Math.cos(6.2831853 * r()) * amount * a * 255; p[i] += n; p[i + 1] += n; p[i + 2] += n; }
     ctx.putImageData(img, 0, 0);

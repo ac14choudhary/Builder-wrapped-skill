@@ -241,6 +241,24 @@ function wovenRing(o, d, R, p) {
       o.beginPath(); o.moveTo(cx + Math.cos(a) * 17, cy + Math.sin(a) * 17); o.lineTo(cx + Math.cos(a) * (17 + len), cy + Math.sin(a) * (17 + len)); o.stroke();
     }
   }
+  /* View 2's ring takes the room between the name and the moves. It is measured from what this year's ring draws (its
+     farthest spoke, lobe or strand, never the most it could reach), scaled to fit RING_BOX but no more than RING_MAX,
+     kept on the card's middle line and centred in the box's height. So it is as large as the card allows and never cut
+     at any edge. It goes on after the veil, multiplied like a print, so its foot stays whole on the paper rather than
+     dissolving with the window's ground; the window still slides with it as the card turns. */
+  const RING_BOX = { x: 72, y: 158, w: 576, h: 438 }, RING_MAX = 1.25;
+  function ringFit(d, R) {
+    const N = 640, c = mk(N, N), x = ctx(c, true), [cx, cy] = ringCenter(d); x.translate(N / 2 - cx, N / 2 - cy); wovenRing(x, d, R);
+    const p = x.getImageData(0, 0, N, N).data; let x0 = N, y0 = N, x1 = -1, y1 = -1;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (p[(j * N + i) * 4 + 3] > 12) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    if (x1 < 0) { x0 = y0 = N / 2 - 1; x1 = y1 = N / 2; }
+    const half = Math.max(N / 2 - x0, x1 + 1 - N / 2), k = Math.min(RING_MAX, RING_BOX.w / 2 / half, RING_BOX.h / (y1 - y0 + 1));
+    return { k, cx, cy, x: RING_BOX.x + RING_BOX.w / 2, y: RING_BOX.y + RING_BOX.h / 2 - k * ((y0 + y1 + 1) / 2 - N / 2) };
+  }
+  function ringOn(o, d, R, f, S) {
+    const L = mk(W * S, H * S), y = ctx(L); y.setTransform(S * f.k, 0, 0, S * f.k, S * (f.x - f.k * f.cx), S * (f.y - f.k * f.cy)); wovenRing(y, d, R);
+    o.save(); o.globalCompositeOperation = "multiply"; o.drawImage(L, 0, 0, W, H); o.restore();
+  }
   /** grain over the whole canvas, in its own pixels (card-v3's B6 recipe), from one seed so both views match */
   function grain(o, seed, amount) {
     const c = o.canvas, img = o.getImageData(0, 0, c.width, c.height), p = img.data, r = g.BuilderCards.rng(seed);
@@ -258,16 +276,16 @@ function wovenRing(o, d, R, p) {
     const w1 = mk(ww, wh); cover(ctx(w1), art, 0, 0, ww, wh);
     const g2 = mk(ww, wh); { const x = ctx(g2); x.scale(S, S); ringGround(x, R, 0.7);
       const fr = x.createLinearGradient(0, 0, 0, WIN.h); fr.addColorStop(0, rgba(PAPER, R.frost)); fr.addColorStop(1, rgba(PAPER, Math.min(0.85, R.frost + 0.3))); x.fillStyle = fr; x.fillRect(0, 0, WIN.w, WIN.h); }
-    const w2 = mk(ww, wh); { const x = ctx(w2), ring = mk(ww, wh), y = ctx(ring); x.drawImage(g2, 0, 0);
-      y.scale(S, S); wovenRing(y, d, R); x.globalCompositeOperation = "multiply"; x.drawImage(ring, 0, 0); x.globalCompositeOperation = "source-over"; }
+    const fit = ringFit(d, R); // view 2's ring, as large as its room allows (ringFit)
     const base = [], win = [], report = { id: d.id, name: [], lower: [] };
     const w1f = mk(ww, wh); ctx(w1f).drawImage(w1, 0, 0); feather(w1f, S, ART_FEATHER); const paperArt = onPaper(w1);
-    for (const [src, show] of [[w1, w1f], [g2, w2]]) { // [what the ground carries on (view 2: the window's ground, not the ring), what the window shows]
+    for (const [src, show] of [[w1, w1f], [g2, g2]]) { // [what the ground carries on, what the window shows] (view 2: its ground; the ring goes on after the veil)
       const c = mk(W * S, H * S), o = ctx(c, true); o.scale(S, S); o.textBaseline = "alphabetic";
       const L = src === w1 && paperArt ? paperField() : bleedField(src), top = nameRow(L); report.name.push(`${top.color === INK ? "ink" : "paper"} ${top.ratio}`); report.lower.push(lowerContrast(L));
       ground(o, L);
       o.save(); o.beginPath(); o.roundRect(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r); o.clip(); o.drawImage(show, WIN.x, WIN.y, WIN.w, WIN.h); o.restore();
       veil(o);
+      if (src === g2) ringOn(o, d, R, fit, S);
       V3.nameRow(o, d, T, top.color, true); V3.lowerType(o, d, T, INK, "rgba(26,26,31,0.66)", "rgba(26,26,31,0.14)", true);
       grain(o, seed, 20 / 255);
       const out = mk(W * S, H * S), q = ctx(out); q.scale(S, S); q.beginPath(); q.roundRect(0, 0, W, H, 32); q.clip(); q.drawImage(c, 0, 0, W, H);

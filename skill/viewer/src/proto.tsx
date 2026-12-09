@@ -43,11 +43,12 @@ const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:
 const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
 const EASE = "cubic-bezier(.2,.8,.2,1)";
 const SW = 390, SH = 844, M = 32;
-// ---- Formats. Vertical is the phone story (390 x 844). Square (764 x 764) and Full screen, on a wide window, set each
+// ---- Formats. Vertical is the phone story (390 x 844). Square (764 x 764) and Wide, on a wide window, set each
 // frame in two columns of the same 326 px: the headline and footnote on the left, the frame's picture on the right.
-// Full screen fills the window: two columns on a wide one, the vertical story stretched to fit on a tall one.
+// Wide fills the browser window (never the screen: the tabs and address bar stay): two columns on a wide one, the
+// vertical story stretched to fit on a tall one. Its key stays "full", so old links and saved picks still work.
 type Fmt = "vertical" | "square" | "full";
-const FMTS: Fmt[] = ["vertical", "square", "full"]; const FMT_NAME: Record<Fmt, string> = { vertical: "Vertical", square: "Square", full: "Full screen" };
+const FMTS: Fmt[] = ["vertical", "square", "full"]; const FMT_NAME: Record<Fmt, string> = { vertical: "Vertical", square: "Square", full: "Wide" };
 const FMT = { kind: "vertical" as Fmt, w: SW, h: SH, two: false, fill: false, colX: M, gap: 48 };
 function layoutFor(f: Fmt, ww: number, wh: number) {
   if (f === "square") return { kind: f, w: 764, h: 764, two: true, fill: false, colX: M, gap: 48 };
@@ -193,10 +194,10 @@ function Logo(p: { k?: string; size?: number; name?: string }) {
 }
 
 // Frame shell: one idea per frame, 32 px margins, content under the 64 px chrome.
-// solo: a hero frame (kicker, one big thing, a footnote) keeps the phone's single column in square and full screen, on the left
+// solo: a hero frame (kicker, one big thing, a footnote) keeps the phone's single column in square and wide, on the left
 // column's edge, so it reads top to bottom instead of zig-zagging across two columns
-// center: the card frames in square and full screen put the card in the middle, larger, its words centred above and below
-// side / sideLast: in square and full screen a solo frame's picture takes the right column (a graphic of its own, or its last block)
+// center: the card frames in square and wide put the card in the middle, larger, its words centred above and below
+// side / sideLast: in square and wide a solo frame's picture takes the right column (a graphic of its own, or its last block)
 function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean; center?: boolean; side?: ReactNode; sideLast?: boolean }) {
   const col: CSSProperties = { position: "absolute", top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" };
   if (!FMT.two) return <div style={{ ...col, left: M, right: M }}>{p.children}</div>;
@@ -238,7 +239,7 @@ function FrameCompile(c: FrameCtx) {
     let raf = 0; let last = performance.now();
     const step = (now: number) => { const dt = Math.min(0.1, (now - last) / 1000); last = now;
       if (!done.current) { progRef.current = Math.max(0, Math.min(1, progRef.current + (holding.current || auto.current ? dt / 1.8 : -dt / 0.9))); setProg(progRef.current); c.fx.hold(progRef.current);
-        if (progRef.current >= 1) { done.current = true; if (VIEW_NOW === "full" && !TOUCH) fullScreen(true); c.fx.burst(); if (navigator.vibrate) navigator.vibrate(16); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
+        if (progRef.current >= 1) { done.current = true; c.fx.burst(); if (navigator.vibrate) navigator.vibrate(16); window.setTimeout(() => c.next(), c.reduced ? 120 : 520); } }
       raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => { cancelAnimationFrame(raf); window.clearTimeout(hintT.current); if (!done.current) c.fx.hold(-1); };
   }, []);
@@ -296,7 +297,7 @@ function FrameGlow(c: FrameCtx) {
   </Shell>;
 }
 // The surge: a number frame like the others (kicker, the six months' total, its headline, a footnote), with the year by
-// month as its picture: under the headline on the phone, in the right column in square and full screen.
+// month as its picture: under the headline on the phone, in the right column in square and wide.
 const MONTH_FULL: Record<string, string> = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June", Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December" };
 function FrameSurge(c: FrameCtx) {
   const S = D.surge, two = FMT.two; const range = String(S.range).replace(/\b[A-Z][a-z]{2}\b/g, (m: string) => MONTH_FULL[m] || m);
@@ -460,7 +461,7 @@ function FrameBigStat(p: { label: string; value: number; suffix?: string; line: 
     <Fade d={1500} ko>{wide ? null : p.extra}<div style={{ ...TS.note, ...WB, color: col(false, 0.88), marginTop: p.extra && !wide ? 24 : 0 }}>{p.sub}</div></Fade>
   </Shell>;
 }
-// ---- pictures for the right column in square and full screen, each from the story's own data
+// ---- pictures for the right column in square and wide, each from the story's own data
 const TOD = (t: string) => { const m = /(\d+):(\d+)\s*([AP])/i.exec(t || ""); return m ? (Number(m[1]) % 12) + (m[3].toUpperCase() === "P" ? 12 : 0) + Number(m[2]) / 60 : 0; };
 function StreakCal() { // the streak as weeks on a calendar, Monday first, each day lighting in turn and the last in ember
   const n = Math.min(D.streak.n, 140); const st = new Date(`${D.streak.fromIso}T12:00:00`); const off = isNaN(st.getTime()) ? 0 : (st.getDay() + 6) % 7;
@@ -675,7 +676,7 @@ const cardViews = (c: CardSlotProps) => (c.live ? c.live.base.length : 1);
 const clampN = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smoothstep = (x: number) => { const c = clampN(x, 0, 1); return c * c * (3 - 2 * c); };
 const HOLO: [number, string][] = [[0.18, "rgba(255,255,255,0)"], [0.32, "rgba(255,120,80,0.55)"], [0.42, "rgba(255,215,100,0.55)"], [0.52, "rgba(70,210,150,0.5)"], [0.62, "rgba(90,160,255,0.55)"], [0.78, "rgba(255,255,255,0)"]];
-// The views scaled once to the size a card shows them at (the full-screen card is another size), so a frame copies
+// The views scaled once to the size a card shows them at (the enlarged card is another size), so a frame copies
 // pixels rather than resampling the 2× paintings.
 const LENS_SIZED = new WeakMap<LiveCard, Map<number, LiveCard>>();
 function sizedFor(L: LiveCard, cw: number): LiveCard {
@@ -716,7 +717,7 @@ function drawLens(cv: HTMLCanvasElement, src: LiveCard, t: number, ry: number, r
 }
 // The back is glossy plastic: a band of its lit copy shows through this mask, and the band slides a little as the card tilts.
 const GLOSS = "linear-gradient(105deg, transparent 36%, rgba(0,0,0,0.4) 44%, #000 48%, rgba(0,0,0,0.36) 51%, transparent 57%, transparent 61%, rgba(0,0,0,0.5) 62.5%, transparent 64%)";
-function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode }) {
+function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode; onFlip?: (back: boolean) => void }) {
   const desc = p.descId || "bw-card-desc"; const reduced = useReduced();
   const live = p.lenticular ? p.card.live : undefined; const n = live ? live.base.length : 1;
   const Y = n > 1 ? LENS.yaw : 0, MY = n > 1 ? LENS.maxY : 8, MX = n > 1 ? LENS.maxX : 8;
@@ -773,7 +774,7 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   };
   const face: CSSProperties = { position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
   const Tag = (p.flip ? "button" : "div") as "button";
-  const flip = (to: boolean) => { setFlipped(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
+  const flip = (to: boolean) => { setFlipped(to); if (p.onFlip) p.onFlip(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
   return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: n > 1 ? 6 : 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
       {/* the tilt (pointer, drag or the idle float) turns the card and its corner control together; the flip turns only the faces */}
@@ -803,13 +804,13 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   </div>;
 }
 // ---------- 9 · Card (expand / share / save / replay)
-// The card is the keepsake, so the frame ends on actions. Share and Save each offer the card alone or the whole Wrapped
-// on one page: images painted from the story's data with the link to make your own printed on them, so it travels with
-// the picture wherever it's posted. The corner button lifts the card to fill the screen over a blur of everything else.
+// The card is the keepsake, so the frame ends on actions. Share and Save each offer the card's front, or its back under
+// the builder's name: images painted from the story's data with the link to make your own printed on them, so it travels
+// with the picture wherever it's posted. The corner button lifts the card to fill the window over a blur of everything else.
 const REPO_URL = "https://github.com/ac14choudhary/Builder-wrapped-skill";
 const REPO_SHOW = "github.com/ac14choudhary/Builder-wrapped-skill";
 const CAPTION = `${D.share}\nMake your own: ${REPO_URL}`;
-const MODAL = { current: null as null | (() => void) }; // an open sheet or the full-screen card: Escape closes it and the story's keys wait
+const MODAL = { current: null as null | (() => void) }; // an open sheet or the enlarged card: Escape closes it and the story's keys wait
 const ICON: Record<string, string> = {
   share: "M8 9.5V2.2M5.2 5 8 2.2 10.8 5M3.5 8.5V13h9V8.5",
   save: "M8 2.2v7.5M5.2 6.9 8 9.7l2.8-2.8M3.5 13h9",
@@ -824,7 +825,7 @@ function Icon(p: { d: string; size?: number }) {
   const s = p.size || 16;
   return <svg width={s} height={s} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: "none", display: "block" }}><path d={ICON[p.d]} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
-// Tab stays inside an open sheet or the full-screen card
+// Tab stays inside an open sheet or the enlarged card
 function trapTab(root: HTMLElement | null, e: { key: string; shiftKey: boolean; preventDefault: () => void }) {
   if (e.key !== "Tab" || !root) return;
   const f = Array.from(root.querySelectorAll("button:not([disabled])")) as HTMLElement[]; if (!f.length) return;
@@ -911,12 +912,14 @@ function RingBuild(p: { size: number; reduced: boolean; onStep?: (k: number) => 
 function FrameRing(c: FrameCtx) {
   const T = TAROT as TarotApi, ink = T.RING[BWD.card.rhythm] || T.RING.weekend, rows = ringRows(ink);
   const [step, setStep] = useState(-1), [sel, setSel] = useState(-1), [hov, setHov] = useState(-1), on = sel >= 0 ? sel : clampN(step, 0, 3);
-  // the ring is wider than the text column: into the gap and the margin beside it, never past the stage
-  const size = FMT.two ? Math.min(420, 326 + 2 * (Math.min(FMT.gap, FMT.colX) - 16)) : clampN(FMT.h - 476, 260, 360);
+  // Square and wide set it in the middle of the stage, under the headline, with the parts to pick at the bottom: the
+  // ring takes the height the two leave (the stage is 764 tall in both), with room kept for a caption on two lines.
+  // The phone keeps its one column.
+  const size = FMT.two ? Math.min(440, FMT.h - 324) : clampN(FMT.h - 476, 260, 360);
   const pick = (i: number) => { setSel(i); c.hold(); };
   const head = <Fade d={100} ko><Label light>Your card’s second view</Label><div style={{ ...TS.title, color: INK.riso, marginTop: 16 }}>Your year, woven into one ring.</div></Fade>;
   const key = <Fade d={RING_ROWS[0]} y={12} ko>
-    <div role="group" aria-label="The ring’s four parts" style={{ display: "flex", columnGap: 18, boxShadow: "inset 0 -1px 0 rgba(26,26,31,0.16)" }}>
+    <div role="group" aria-label="The ring’s four parts" style={{ display: "flex", columnGap: 18, boxShadow: "inset 0 -1px 0 rgba(26,26,31,0.16)", ...(FMT.two ? { width: "fit-content", margin: "0 auto" } : {}) }}>
       {rows.map((r: { k: string; mark: string; hollow?: boolean }, i: number) => <button key={r.k} data-interactive="1" aria-pressed={i === on} title={`Show the ${r.k.toLowerCase()}`}
         onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); pick(i); }} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(-1)}
         style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "10px 0 9px", boxShadow: `inset 0 -2px 0 ${i === on ? INK.riso : "transparent"}`, transition: `box-shadow 300ms ${EASE}` }}>
@@ -927,7 +930,7 @@ function FrameRing(c: FrameCtx) {
       {rows.map((r: { k: string; text: string }, i: number) => <div key={r.k} aria-hidden={i !== on} style={{ gridArea: "1 / 1", ...TS.body, color: col(true, 0.88), opacity: i === on ? 1 : 0, transform: `translateY(${i === on ? 0 : i < on ? -6 : 6}px)`, transition: `opacity 320ms ${EASE}, transform 320ms ${EASE}` }}>{r.text}</div>)}
     </div></Fade>;
   const ring = <RingBuild size={size} reduced={c.reduced} onStep={setStep} focus={sel} done={sel >= 0} />;
-  return FMT.two ? <Shell solo side={ring}>{head}{key}</Shell> : <Shell>{head}{ring}{key}</Shell>;
+  return <Shell center>{head}{ring}{key}</Shell>; // centre only acts in square and wide
 }
 function FrameCard(c: FrameCtx) {
   const [toast, setToast] = useState(""); const [sheet, setSheet] = useState<null | "share" | "save">(null);
@@ -972,7 +975,7 @@ function CornerBtn(p: { label: string; on: () => void; hide?: boolean }) {
 }
 // ---- Share images, painted on canvas from the story's data (no page capture, so they look the same in every browser)
 type ShareImg = { name: string; url: string; file: File | null };
-type ShareSet = { card: ShareImg; wrapped: ShareImg };
+type ShareSet = { card: ShareImg; back: ShareImg };
 type Glow3 = { c: number[]; x: number; y: number; r: number; a: number };
 type Painter = { g: CanvasRenderingContext2D; ops: (() => void)[]; ko: number[][] };
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -1023,19 +1026,12 @@ function fitText(g: CanvasRenderingContext2D, s: string, weight: number, px: num
   for (let f = px; f > min; f -= 2) { const l = wrapTo(g, s, PSANS(weight, f), max); if (l.length <= lines) return [f, l]; }
   return [min, wrapTo(g, s, PSANS(weight, min), max).slice(0, lines)];
 }
-function fitMono(g: CanvasRenderingContext2D, s: string, px: number, max: number): number { // a spaced mono label's size on one line
-  for (let f = px; f > 14; f -= 1) { g.font = PMONO(f); if (g.measureText(s).width + s.length * 0.08 * f <= max) return f; }
-  return 14;
-}
-function fitOne(g: CanvasRenderingContext2D, s: string, weight: number, px: number, max: number): number {
-  g.font = PSANS(weight, px); return Math.min(px, Math.floor(px * max / Math.max(1, g.measureText(s).width)));
-}
 function brandGlyph(P: Painter, x: number, y: number, size: number, rgb: string) { // the chrome's 3×3 Bayer mark
   const order = [0, 5, 2, 7, 4, 1, 3, 8, 6]; const q = size / 11;
   P.ko.push([x - 14, y - 14, size + 28, size + 28]);
   P.ops.push(() => order.forEach((o: number, k: number) => { P.g.fillStyle = o === 4 ? INK.ember : `rgba(${rgb},${0.35 + o * 0.08})`; P.g.fillRect(x + (k % 3) * 4 * q, y + Math.floor(k / 3) * 4 * q, 3 * q, 3 * q); }));
 }
-function drawCard(P: Painter, img: HTMLImageElement, x: number, y: number, w: number, light: boolean, rot = 0) {
+function drawCard(P: Painter, img: CanvasImageSource, x: number, y: number, w: number, light: boolean, rot = 0) {
   const h = w * 1008 / 720; const pad = 36;
   P.ko.push([x - pad, y - pad, w + pad * 2, h + pad * 2 + 24]);
   P.ops.push(() => { const g = P.g; g.save(); g.translate(x + w / 2, y + h / 2); g.rotate(rot);
@@ -1046,7 +1042,7 @@ function finish(P: Painter, W: number, H: number, base: number[], glows: Glow3[]
   P.g.fillStyle = `rgb(${base.join(",")})`; P.g.fillRect(0, 0, W, H); ditherField(P, W, H, base, glows, fx); P.ops.forEach((f: () => void) => f());
 }
 // The fields' grain and strength (a scales every glow): fine and light, so the card and the words lead
-const FX_CARD = { pitch: 6, dot: 3, ink: 0.85, ramp: 64, a: 0.75 }, FX_POSTER = { pitch: 6, dot: 3, ink: 0.8, ramp: 64, a: 0.8 };
+const FX_CARD = { pitch: 6, dot: 3, ink: 0.85, ramp: 64, a: 0.75 };
 // The card on the last frame's riso paper, 4:5
 function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
   const W = 1080, H = 1350, X = 80; const [cv, P] = painter(W, H); const ink = "26,26,31";
@@ -1059,75 +1055,51 @@ function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
   finish(P, W, H, [244, 239, 230], [{ c: [242, 92, 42], x: W * 0.08, y: H * 0.32, r: 560, a: 0.95 * FX_CARD.a }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.78, r: 540, a: 0.9 * FX_CARD.a }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.06, r: 400, a: 0.85 * FX_CARD.a }], FX_CARD);
   return cv;
 }
-// Six of the story's numbers for the one-page Wrapped, the most telling first
-function posterStats(): [string, string][] {
-  const s: [string, string][] = [];
-  if (LOCAL && D.repos > 0) s.push([NUM(D.repos), D.repos === 1 ? "REPO" : "REPOS"]);
-  s.push([NUM(D.activeDays), "ACTIVE DAYS"]);
-  if (LOCAL && D.flagship.commits > 0) s.push([`${D.flagship.share}%`, `ON ${String(D.flagship.name).toUpperCase()}`]);
-  if (D.withAgents > 0) s.push([NUM(D.withAgents), "WITH AGENTS"]);
-  if (D.github) s.push([NUM(D.github.rows[0][1]), String(D.github.rows[0][0]).toUpperCase()]);
-  if (D.streak.n >= 2) s.push([NUM(D.streak.n), "DAY STREAK"]);
-  if (LOCAL) s.push([HOUR_FULL(D.peakHour), "PEAK HOUR"]);
-  if (D.newRepos > 0) s.push([NUM(D.newRepos), "NEW REPOS"]);
-  if (D.busiest.n >= 2) s.push([NUM(D.busiest.n), `ON ${String(D.busiest.date).toUpperCase()}`]);
-  if (LOCAL && D.late.commits > 0) s.push([`${D.late.share}%`, "AFTER DARK"]);
-  return s.slice(0, 6);
+// The back as the story shows it at rest: its lit copy through the gloss band (GLOSS at its middle position), so the
+// plastic keeps its shine in the picture. CSS's 105° gradient on a mask three cards wide is the same line here.
+function glossy(back: HTMLImageElement, lit: HTMLImageElement | null): CanvasImageSource {
+  const w = back.naturalWidth, h = back.naturalHeight, c = document.createElement("canvas"), t = document.createElement("canvas"); c.width = t.width = w; c.height = t.height = h;
+  const x = c.getContext("2d"), y = t.getContext("2d"); if (!lit || !x || !y) return back;
+  const a = (105 * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), L = 3 * w * Math.abs(dx) + h * Math.abs(dy);
+  const gr = y.createLinearGradient(w / 2 - (dx * L) / 2, h / 2 - (dy * L) / 2, w / 2 + (dx * L) / 2, h / 2 + (dy * L) / 2);
+  ([[0.36, 0], [0.44, 0.4], [0.48, 1], [0.51, 0.36], [0.57, 0], [0.61, 0], [0.625, 0.5], [0.64, 0]] as number[][]).forEach(([s, al]: number[]) => gr.addColorStop(s, `rgba(0,0,0,${al})`));
+  y.drawImage(lit, 0, 0, w, h); y.globalCompositeOperation = "destination-in"; y.fillStyle = gr; y.fillRect(0, 0, w, h);
+  x.drawImage(back, 0, 0, w, h); x.drawImage(t, 0, 0); return c;
 }
-// The whole Wrapped on one page, 9:16, in the story's dark field
-function paintPoster(img: HTMLImageElement): HTMLCanvasElement {
-  const W = 1080, H = 1920, X = 88, R = W - X, CW = W - 2 * X; const [cv, P] = painter(W, H); const g = P.g;
-  const pap = (a: number) => `rgba(244,237,228,${a})`;
-  brandGlyph(P, X, 82, 30, "244,237,228");
-  put(P, "BUILDER WRAPPED", X + 50, 108, PMONO(26), 26, pap(0.92), { ls: 0.08 });
-  const win = String(D.window).toUpperCase(); put(P, win, R, 108, PMONO(fitMono(g, win, 26, 470)), 26, pap(0.92), { ls: 0.08, right: true });
-  let y = 250;
-  const [hf, hl] = fitText(g, `${D.name}’s year as a builder.`, 300, 72, CW, 2, 48);
-  hl.forEach((l: string) => { put(P, l, X, y, PSANS(300, hf), hf, INK.paper); y += Math.round(hf * 1.12); });
-  const hero = NUM(D.contributions); const big = fitOne(g, hero, 300, 300, CW);
-  y += Math.round(big * 0.74); put(P, hero, X - big * 0.03, y, PSANS(300, big), big, INK.paper, { pad: 20 });
-  y += 86; put(P, String(D.glow.label).toUpperCase(), X, y, PMONO(26), 26, INK.accentSm, { ls: 0.08 });
-  y += 54; wrapTo(g, D.glow.sub, PSANS(400, 32), CW).slice(0, 2).forEach((l: string) => { put(P, l, X, y, PSANS(400, 32), 32, pap(0.92)); y += 44; });
-  y += 60; const cw3 = CW / 3;
-  posterStats().forEach(([v, l]: [string, string], i: number) => { const cx = X + (i % 3) * cw3, cy = y + Math.floor(i / 3) * 172;
-    const f = fitOne(g, v, 300, 84, cw3 - 28); put(P, v, cx, cy + 76, PSANS(300, f), f, INK.paper);
-    put(P, l, cx, cy + 118, PMONO(fitMono(g, l, 22, cw3 - 28)), 22, pap(0.86), { ls: 0.08 }); });
-  y += 2 * 172 + 36;
-  // a line of the year's song beside the card, then the builder type
-  const cardW = 300, colW = CW - cardW - 48;
-  drawCard(P, img, R - cardW, y + 8, cardW, false, 0.035);
-  const ly = (D.lyrics || []).slice().sort((a: [string, string], b: [string, string]) => Math.abs(a[0].length - 40) - Math.abs(b[0].length - 40))[0];
-  if (ly) { put(P, "YOUR OWN WORDS", X, y + 26, PMONO(22), 22, INK.accentSm, { ls: 0.08 });
-    const [lf, ll] = fitText(g, `“${ly[0]}”`, 300, 44, colW, 3, 30); let yy = y + 26 + 64;
-    ll.forEach((l: string) => { put(P, l, X, yy, PSANS(300, lf), lf, INK.paper); yy += Math.round(lf * 1.25); });
-    put(P, ly[1], X, yy + 6, PSANS(400, 24), 24, pap(0.86)); }
-  const ty = y + 300; put(P, "YOUR BUILDER TYPE", X, ty, PMONO(22), 22, INK.accentSm, { ls: 0.08 });
-  const af = Math.min(...D.archetype.map((a: string) => fitOne(g, a, 300, 76, colW)));
-  put(P, D.archetype[0], X, ty + 18 + af, PSANS(300, af), af, INK.paper); put(P, D.archetype[1], X, ty + 18 + Math.round(af * 2.05), PSANS(300, af), af, INK.amber);
-  // the link, so the page carries it wherever it goes
-  put(P, "MAKE YOUR OWN", X, H - 128, PMONO(24), 24, INK.accentSm, { ls: 0.08 });
-  put(P, REPO_SHOW, X, H - 82, PMONO(28), 28, INK.paper);
-  finish(P, W, H, [14, 12, 16], [{ c: [255, 107, 61], x: W * 1.02, y: H * 0.34, r: 600, a: 0.8 * FX_POSTER.a }, { c: [255, 181, 71], x: W * 0.02, y: H * 0.98, r: 520, a: 0.6 * FX_POSTER.a }, { c: [95, 225, 217], x: -W * 0.04, y: H * 0.02, r: 420, a: 0.5 * FX_POSTER.a }], FX_POSTER);
+// The card's back on the same riso paper, 9:16 for a story: their name as the heading, then the card as large as the
+// page allows between it and the link, so its numbers read. The front's picture has a header line; this one doesn't,
+// as the back's own top line already says BUILDER WRAPPED and the year, just under it.
+function paintBackShare(back: HTMLImageElement, lit: HTMLImageElement | null): HTMLCanvasElement {
+  const W = 1080, H = 1920, X = 80, CW = W - 2 * X; const [cv, P] = painter(W, H); const g = P.g; const ink = "26,26,31";
+  const [hf, hl] = fitText(g, `${D.name}’s year as a builder.`, 300, 72, CW, 2, 48); let y = 164;
+  hl.forEach((l: string, i: number) => { if (i) y += Math.round(hf * 1.12); put(P, l, X, y, PSANS(300, hf), hf, INK.riso); });
+  const top = y + Math.round(hf * 0.22) + 64, bottom = H - 174 - 38 - 72; // under the heading's last line; above the link, clear of the card's shadow
+  const cw = Math.min(CW, Math.floor(((bottom - top) * 720) / 1008)), ch = Math.round((cw * 1008) / 720);
+  drawCard(P, glossy(back, lit), (W - cw) / 2, top + Math.max(0, Math.round((bottom - top - ch) / 2)), cw, true);
+  put(P, "Make your own Builder Wrapped", X, H - 174, PSANS(300, 52), 52, INK.riso);
+  put(P, REPO_SHOW, X, H - 110, PMONO(28), 28, `rgba(${ink},0.88)`);
+  finish(P, W, H, [244, 239, 230], [{ c: [242, 92, 42], x: W * 0.06, y: H * 0.3, r: 640, a: 0.95 * FX_CARD.a }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.8, r: 620, a: 0.9 * FX_CARD.a }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.05, r: 460, a: 0.85 * FX_CARD.a }], FX_CARD);
   return cv;
 }
 // Both images, painted once the card is: ready before Share is tapped, since a share sheet must open within the tap.
 function useShareSet(card: CardSlotProps): ShareSet | null {
   const [s, setS] = useState<ShareSet | null>(null);
   useEffect(() => {
-    if (!card.front) return undefined; let live = true;
+    if (!card.front || !card.back) return undefined; let live = true;
     (async () => {
       const fonts = document.fonts as unknown as { load: (f: string) => Promise<unknown> };
       await Promise.all([PSANS(300, 40), PSANS(400, 20), PMONO(14)].map((f: string) => fonts.load(f).catch(() => undefined)));
-      const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = card.front; });
+      const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
+      const [img, back, lit] = await Promise.all([load(card.front), load(card.back), card.backLit ? load(card.backLit).catch(() => null) : Promise.resolve(null)]);
       const toImg = (cv: HTMLCanvasElement, name: string) => new Promise<ShareImg>((res) => cv.toBlob((b: Blob | null) => res(b ? { name, url: URL.createObjectURL(b), file: new File([b], name, { type: "image/png" }) } : { name, url: cv.toDataURL("image/png"), file: null }), "image/png"));
-      const out = { card: await toImg(paintCardShare(img), `builder-wrapped-${D.year}-card.png`), wrapped: await toImg(paintPoster(img), `builder-wrapped-${D.year}.png`) };
+      const out = { card: await toImg(paintCardShare(img), `builder-wrapped-${D.year}-card.png`), back: await toImg(paintBackShare(back, lit), `builder-wrapped-${D.year}-back.png`) };
       if (live) setS(out);
     })().catch((e: unknown) => console.error("share images", e));
     return () => { live = false; };
-  }, [card.front]);
+  }, [card.front, card.back, card.backLit]);
   return s;
 }
-// The choice sheet: the card or the whole Wrapped, each previewed as the image that goes out
+// The choice sheet: the card's front or its back, each previewed as the image that goes out
 function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: boolean; say: (s: string) => void; onClose: () => void }) {
   const [on, setOn] = useState(false); const panel = useRef<HTMLDivElement | null>(null); const back = useRef<Element | null>(null);
   const shut = useRef(() => { /* set below */ });
@@ -1141,8 +1113,8 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
   const verb = p.mode === "share" ? "Share" : "Save";
   // Save downloads at once. Share picks an image, then where it goes: the device's own share sheet where it takes images;
   // otherwise the image goes onto the clipboard and the post opens with the caption and link filled in, to paste it into.
-  const share = p.mode === "share"; const [pick, setPick] = useState<"card" | "wrapped">("card");
-  const sel = (): ShareImg | null => (p.set ? (pick === "card" ? p.set.card : p.set.wrapped) : null);
+  const share = p.mode === "share"; const [pick, setPick] = useState<"card" | "back">("card");
+  const sel = (): ShareImg | null => (p.set ? (pick === "card" ? p.set.card : p.set.back) : null);
   const download = (img: ShareImg) => { const a = document.createElement("a"); a.href = img.url; a.download = img.name; document.body.appendChild(a); a.click(); a.remove(); };
   const done = (s: string) => { p.say(s); shut.current(); };
   const save = (img: ShareImg) => { try { download(img); done("Saved"); } catch (e) { done("Save isn't available here"); } };
@@ -1155,7 +1127,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     c.then((ok: boolean) => { if (!ok) { try { download(img); } catch (e) { /* nowhere to save */ } } done(ok ? "Image copied · paste it into your post" : "Image saved · attach it to your post"); }); };
   const q = encodeURIComponent(CAPTION);
   const DEST: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }[] = [
-    ...(sys ? [{ k: "sys", label: "Share…", icon: "share", run: () => { const img = sel(); if (img && img.file && nav.share) nav.share({ files: [img.file], title: `My ${D.year} Builder Wrapped`, text: CAPTION }).then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") p.say("The share sheet didn't open"); }); } }] : []),
+    ...(sys ? [{ k: "sys", label: "Share…", icon: "share", run: () => { const img = sel(); if (img && img.file && nav.share) nav.share({ files: [img.file], text: CAPTION }) /* no title: some apps print it above the text, which already opens with it */.then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") p.say("The share sheet didn't open"); }); } }] : []),
     { k: "copy", label: "Copy image", icon: "copy", run: () => { const img = sel(); if (!img) return; copyImg(img).then((ok: boolean) => { if (ok) done("Image copied"); else { try { download(img); } catch (e) { /* nowhere */ } done("This browser can't copy images · saved it instead"); } }); } },
     { k: "x", label: "X", logo: "x", run: () => to(`https://x.com/intent/post?text=${q}`) },
     { k: "in", label: "LinkedIn", mono: "in", run: () => to(`https://www.linkedin.com/feed/?shareActive=true&text=${q}`) },
@@ -1163,7 +1135,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     { k: "bsky", label: "Bluesky", logo: "bluesky", run: () => to(`https://bsky.app/intent/compose?text=${q}`) },
     ...(sys ? [] : [{ k: "link", label: "Copy link", icon: "link", run: () => { if (navigator.clipboard) navigator.clipboard.writeText(REPO_URL).then(() => done("Link copied"), () => p.say("The link didn't copy")); } }]),
   ];
-  // Mobile: a sheet from the bottom. Square and full screen: a dialog in the middle. Both images stand at one height, each at its own shape.
+  // Mobile: a sheet from the bottom. Square and wide: a dialog in the middle. Both images stand at one height, each at its own shape.
   const two = FMT.two; const PH = two ? 232 : share ? 164 : 184;
   return <div data-interactive="1" role="dialog" aria-modal="true" aria-labelledby="bw-share-title" onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
     <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
@@ -1177,7 +1149,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
       </div>
       <div role={share ? "radiogroup" : undefined} aria-label={share ? "The image to share" : undefined} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 24 }}>
         <Tile img={p.set ? p.set.card : null} ratio={[4, 5]} ph={PH} icon={p.mode} title="Your card" sub="On its own" label={share ? "Your card" : "Save your card"} on={share ? () => setPick("card") : save} picked={share ? pick === "card" : undefined} />
-        <Tile img={p.set ? p.set.wrapped : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Whole Wrapped" sub="All on one page" label={share ? "Whole Wrapped" : "Save your whole Wrapped"} on={share ? () => setPick("wrapped") : save} picked={share ? pick === "wrapped" : undefined} />
+        <Tile img={p.set ? p.set.back : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Card back" sub="With your name" label={share ? "Card back" : "Save the card back"} on={share ? () => setPick("back") : save} picked={share ? pick === "back" : undefined} />
       </div>
       {share ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${DEST.length}, minmax(0, 1fr))`, gap: 4, marginTop: 20 }}>{DEST.map((d: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }) => <Dest key={d.k} label={d.label} icon={d.icon} logo={d.logo} mono={d.mono} off={!p.set} run={d.run} />)}</div> : null}
     </div>
@@ -1221,7 +1193,7 @@ function Dest(p: { label: string; icon?: string; logo?: string; mono?: string; o
 function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; onLift: () => void; onClose: () => void }) {
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [ph, setPh] = useState(0); // 0 measuring, 1 at the story's card, 2 open, 3 going back
-  const [from, setFrom] = useState({ t: "none", o: "50% 50%" });
+  const [from, setFrom] = useState({ t: "none", o: "50% 50%" }); const [onBack, setOnBack] = useState(false); // the back has one view, so it isn't offered a tilt
   const root = useRef<HTMLDivElement | null>(null); const box = useRef<HTMLDivElement | null>(null); const closeBtn = useRef<HTMLButtonElement | null>(null);
   const back = useRef<Element | null>(null); const phRef = useRef(0); phRef.current = ph;
   const shut = () => { if (phRef.current === 3) return; setPh(3); window.setTimeout(() => { p.onClose(); const b = back.current as HTMLElement | null; if (b && b.focus) b.focus({ preventScroll: true }); }, p.reduced ? 160 : 380); };
@@ -1240,13 +1212,13 @@ function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; on
   }, []);
   const w = Math.round(Math.min(720, vp.w * 0.86, (vp.h - 176) * 720 / 1008));
   const open = ph === 2; const fly = !p.reduced && (ph === 1 || ph === 3);
-  return <div ref={root} role="dialog" aria-modal="true" aria-label={`${D.archetype.join(" ")} card, full screen`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(root.current, e)}
+  return <div ref={root} role="dialog" aria-modal="true" aria-label={`${D.archetype.join(" ")} card, enlarged`} onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(root.current, e)}
     style={{ position: "fixed", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, fontFamily: F_SANS }}>
     <div onClick={shut} style={{ position: "absolute", inset: 0, background: `rgba(5,5,7,${open ? 0.66 : 0})`, backdropFilter: `blur(${open ? 24 : 0}px)`, WebkitBackdropFilter: `blur(${open ? 24 : 0}px)`, transition: `background 360ms ${EASE}, backdrop-filter 360ms ${EASE}, -webkit-backdrop-filter 360ms ${EASE}` }} />
     <div ref={box} style={{ position: "relative", transformOrigin: from.o, transform: fly ? from.t : "none", opacity: ph === 0 || (p.reduced && !open) ? 0 : 1, transition: ph >= 2 ? `transform ${ph === 3 ? 360 : 520}ms ${EASE}, opacity 200ms linear` : "none" }}>
-      <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" />
+      <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" onFlip={setOnBack} />
     </div>
-    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{cardViews(p.card) > 1 ? "Tilt for two views · tap to flip" : "Tap to flip"}</div>
+    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{cardViews(p.card) > 1 && !onBack ? "Tilt for two views · tap to flip" : "Tap to flip"}</div>
     <button ref={closeBtn} aria-label="Close" onClick={shut} style={{ all: "unset", position: "absolute", top: 20, right: 20, width: 48, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.paper, background: "rgba(244,237,228,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.28)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}><Icon d="close" size={18} /></button>
   </div>;
 }
@@ -1298,22 +1270,14 @@ const HOLD_MS: Record<TransKind, number> = { dither: 620, wipe: 620, dissolve: 8
 const STORY_SCENES = FRAMES.map((f: FrameDef) => f.scene).filter((x: number, i: number, a: number[]) => a.indexOf(x) === i); // scene 6 (most touched) stays hidden: no audience data
 
 type ProtoProps = { card: CardSlotProps; fit?: "width" | "contain"; startFrame?: number; autoplay?: boolean; onFrame?: (i: number) => void; format?: string };
-function fullScreen(on: boolean) {
-  const d = document as Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => void }; const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
-  try {
-    if (on && !(d.fullscreenElement || d.webkitFullscreenElement)) { if (el.requestFullscreen) el.requestFullscreen().catch(() => undefined); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); }
-    else if (!on && (d.fullscreenElement || d.webkitFullscreenElement)) { if (d.exitFullscreen) d.exitFullscreen().catch(() => undefined); else if (d.webkitExitFullscreen) d.webkitExitFullscreen(); }
-  } catch (e) { /* a browser without it (iPhone Safari) just fills the window */ }
-}
 // The view a story opens in: the link's ?format=, else the view this person picked before, else the device's own: the
-// vertical story on a phone (or in a window taller than it is wide), full screen on a laptop, a desktop or a tablet held
-// sideways. Only a view someone picks is remembered, under a new key, so the old default saved on every visit doesn't stick.
+// vertical story on a phone (or in a window taller than it is wide), wide on a laptop, a desktop or a tablet held
+// sideways. Wide fills the browser window and nothing more: the browser's tabs and address bar stay. Only a view someone picks is remembered, under a new key, so the old default saved on every visit doesn't stick.
 function deviceFmt(): Fmt {
   const short = Math.min(screen.width, screen.height), phone = (matchMedia("(pointer: coarse)").matches && short < 600) || /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent);
   return phone || window.innerHeight > window.innerWidth ? "vertical" : "full";
 }
 function firstFmt(asked?: string): Fmt { let f = asked || ""; if (!f) { try { f = localStorage.getItem("bw-view") || ""; } catch (e) { f = ""; } } return (FMTS as string[]).includes(f) ? f as Fmt : deviceFmt(); }
-let VIEW_NOW: Fmt = "vertical"; // the view on screen, for the start press: in Full screen it takes the whole screen too
 function FmtIcon(p: { f: Fmt; c: string }) {
   return <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke={p.c} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
     {p.f === "vertical" ? <rect x={4} y={1.5} width={6} height={11} rx={1.5} /> : p.f === "square" ? <rect x={2} y={2} width={10} height={10} rx={1.5} /> : <path d="M1.5 4.5v-3h3M9.5 1.5h3v3M12.5 9.5v3h-3M4.5 12.5h-3v-3" />}</svg>;
@@ -1325,11 +1289,11 @@ function BuilderWrappedStory(props: ProtoProps) {
   const [idx, setIdx] = useState(props.startFrame || 0); const [nonce, setNonce] = useState(0);
   const [shown, setShown] = useState({ i: props.startFrame || 0, n: 0 }); const [leaving, setLeaving] = useState(false); const swapT = useRef(0); const holdUntil = useRef(0); // the frame on screen, which waits for a chapter's transition
   const [scale, setScale] = useState(1);
-  const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); VIEW_NOW = fmt; const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
+  const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
   Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524));
   const outer = useRef<HTMLDivElement | null>(null); const stage = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
-  const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, full screen
+  const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, enlarged
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
   const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
     idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
@@ -1342,7 +1306,7 @@ function BuilderWrappedStory(props: ProtoProps) {
   const api = useRef({ go, toggle });
   api.current.go = go; api.current.toggle = toggle;
   useEffect(() => { const w = window as unknown as { __bw?: { go: (n: number) => void; count: number; pause: (b: boolean) => void } }; w.__bw = { go: (n: number) => api.current.go(n), count: FRAMES.length, pause: (b: boolean) => { paused.current = b; } }; }, []);
-  // scale the stage to its box: contained for Vertical and Square, filling the window for Full screen
+  // scale the stage to its box: contained for Vertical and Square, filling the window for Wide
   useEffect(() => { const el = outer.current; if (!el) return; const fit = () => { const W = window.innerWidth, H = window.innerHeight; setWin((o: { w: number; h: number }) => (o.w === W && o.h === H ? o : { w: W, h: H }));
       const L = layoutFor(fmt, W, H); const w = el.clientWidth || W;
       setScale(L.fill ? (L.two ? H / L.h : W / L.w) : props.fit === "contain" ? Math.min(w / L.w, H / L.h, 1.4) : Math.min(1, w / L.w)); }; fit();
@@ -1415,7 +1379,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%" }}>
-            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
+            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={nextFmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>

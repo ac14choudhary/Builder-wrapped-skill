@@ -233,7 +233,7 @@ function createBgEngine(canvas: HTMLCanvasElement, mono: string, reduced: boolea
 
 // ---- Fx layer (above the background canvas, below the story text): the hold-to-compile dither orb and the glyph burst that carries into the first frame.
 type FxApi = { frame: (t: number) => void; size: () => void; hold: (p: number) => void; burst: () => void; reset: () => void; busy: () => boolean; pocket: (hw: number, hh: number) => void };
-let FX_CX = 195, FX_CY = 442; // the start orb's centre; the story moves it for the square and full-screen formats
+let FX_CX = 195, FX_CY = 442; // the start orb's centre; the story moves it for the square and wide formats
 function setFxCenter(x: number, y: number) { FX_CX = x; FX_CY = y; }
 const FX_GLYPHS = "0101010101#*+=/<>";
 function fxHash(i: number, j: number) { const x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x); }
