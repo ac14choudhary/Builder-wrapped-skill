@@ -31,7 +31,8 @@ Options
   --hide-names           replace repo names with Project A, B, C…
   --out <dir>            where to write (default: ${path.join(SKILL, "out")})
   --anywhere             scan even on a cloud machine with nothing of yours on it
-  --no-open              don't open the page when it's done`;
+  --no-open              don't open the page when it's done
+  --no-render            write wrapped.json and brief.md, not the page (then run render)`;
 
 // ---------- arguments
 const argv = process.argv.slice(2);
