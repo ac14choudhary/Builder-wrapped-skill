@@ -9,7 +9,7 @@ Your year of building as a short story and a card to keep. It's made on your own
 ## What you'll see
 
 - **Your year as a story** of about two dozen frames: your year in numbers, the projects that carried it, when you build, the languages and AI tools you build with, and the kind of builder it all adds up to.
-- **A card** with your builder type and Kit the fox on the front, and your stats on the back.
+- **A card** for your builder type: its halftone illustration on the front, which turns to show a woven ring of your year, and your stats on the back.
 - **Images to share.** Save or share the card alone, or your whole year on one page.
 
 Watch it vertical, square or full screen. It works with a keyboard, a screen reader and reduced motion.
@@ -61,4 +61,4 @@ To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill"
 
 ## Licence
 
-The code is MIT ([LICENSE](LICENSE)). The fonts the page embeds are under the SIL Open Font License ([skill/viewer/FONTS.md](skill/viewer/FONTS.md)). Kit the fox, the art in `skill/viewer/art/`, isn't covered by the MIT licence: it's © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way the tool does, in your own Builder Wrapped and the images you save and share.
+The code is MIT ([LICENSE](LICENSE)). The fonts the page embeds are under the SIL Open Font License ([skill/viewer/FONTS.md](skill/viewer/FONTS.md)). The card art in `skill/viewer/art/`, the archetypes' tarot scenes, isn't covered by the MIT licence: it's © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way the tool does, in your own Builder Wrapped and the images you save and share.

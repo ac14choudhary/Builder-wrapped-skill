@@ -4,13 +4,22 @@ declare const CARD_FONTS: [string, string, string, string][];
 const NOUN: Record<string, string> = { shapeshifter: "shapeshifter", sparkplug: "sketchbook", captain: "flagship", architect: "gardener", perfectionist: "refiner", maestro: "conductor", headliner: "crowd", tagteam: "pair" };
 const IMG = (src: string, alt: string) => (src ? <img src={src} alt={alt} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }} /> : null);
 async function paintCard(): Promise<CardSlotProps> {
-  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement & { lit?: HTMLCanvasElement } } };
+  const g = window as unknown as { CardV3: { paint: (d: unknown, v: number | string, load: (s: string) => Promise<HTMLImageElement>, variant: string) => Promise<HTMLCanvasElement> }; BuilderCards: { back: (d: unknown) => HTMLCanvasElement & { lit?: HTMLCanvasElement } };
+    CardTarot?: { paint: (d: unknown, load: (s: string) => Promise<HTMLImageElement>, S?: number) => Promise<{ base: HTMLCanvasElement[]; win: HTMLCanvasElement[] }> } };
   await Promise.all(CARD_FONTS.map(async ([fam, style, weight, b64]) => { try { const f = new FontFace(fam, `url(data:font/woff2;base64,${b64})`, { style, weight }); (document.fonts as unknown as { add: (x: FontFace) => void }).add(await f.load()); } catch { /* falls back to system fonts */ } }));
   const card = BWD.card, art = BWD.art || {};
   const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = art[src] || src; });
-  const views: (number | string)[] = card.art.length > 1 ? [0, 1, "stats"] : [0, "stats"];
-  const faces: string[] = [];
-  for (const v of views) faces.push((await g.CardV3.paint(card, v, load, "fade")).toDataURL("image/png"));
+  // The tarot front: both views at twice the layout (sharp at full screen), the ring from this year's days and hours.
+  // A Shapeshifter's ring has a lobe per surface shipped to, a Maestro's one per AI tool (3 or more).
+  let live: LiveCard | undefined; let faces: string[] = [];
+  if (g.CardTarot && /^tarot-/.test(card.art[0] || "")) {
+    const t = await g.CardTarot.paint(ringData(), load, 2);
+    live = { base: t.base, win: t.win };
+    faces = [await new Promise<string>((res) => t.base[0].toBlob((b: Blob | null) => res(b ? URL.createObjectURL(b) : t.base[0].toDataURL("image/png")), "image/png"))];
+  } else { // an older wrapped.json without the tarot art: the v4 card, as before
+    const views: (number | string)[] = card.art.length > 1 ? [0, 1, "stats"] : [0, "stats"];
+    for (const v of views) faces.push((await g.CardV3.paint(card, v, load, "fade")).toDataURL("image/png"));
+  }
   const tot = D.langs.reduce((s: number, l: [string, number]) => s + l[1], 0);
   const bc = g.BuilderCards.back({
     rhythm: card.rhythm, noun: NOUN[card.id] || "shapeshifter", login: "", name: D.name, year: D.year, unit: D.unit === "contributions" ? "Contributions" : "Commits",
@@ -19,7 +28,7 @@ async function paintCard(): Promise<CardSlotProps> {
     title: `The ${D.archetype.join(" ")}`, footer: `${D.window} · this computer`, serialText: `No. ${card.serial}`,
     why: [`Why this card: ${D.archetypeStats[1].join(" ")},`, `and ${D.archetypeStats[0].join(" ")}.`], // in the name's order: when, then what
   });
-  return { front: faces[0], views: faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG };
+  return { front: faces[0], views: live ? [] : faces, back: bc.toDataURL("image/png"), backLit: bc.lit ? bc.lit.toDataURL("image/png") : "", renderImg: IMG, live };
 }
 function App() {
   const [card, setCard] = useState<CardSlotProps>({ front: "", views: [], back: "", renderImg: IMG });

@@ -7,7 +7,8 @@ const ROLE_NAME = { shapeshifter: "Shapeshifter", sparkplug: "Sparkplug", captai
 // The type is one name in two halves: when you build (the rhythm) modifies what you build (the role), so the rhythm
 // is an adjective ("Weekend Shapeshifter"); as nouns ("Weekender Shapeshifter") it read as two types side by side.
 const RHYTHM_NAME = { weekend: "Weekend", midnight: "Midnight", sunrise: "Sunrise", steady: "Steady" };
-export const ART = { shapeshifter: ["kit-1-shapeshifter.jpg", "kit-1b-shapeshifter-morph.jpg"], sparkplug: ["kit-2-sparkplug.jpg"], captain: ["kit-3-captain.jpg"], architect: ["kit-4-architect.jpg"], perfectionist: ["kit-5-perfectionist.jpg"], maestro: ["kit-6-maestro.jpg"], headliner: ["kit-7-headliner.jpg"], tagteam: ["kit-8-tagteam.jpg"] };
+// The card front's art: each archetype's tarot scene (viewer/art). Its second view, the woven ring, is drawn from data.
+export const ART = Object.fromEntries(ROLES.map((r) => [r, [`tarot-${r}.webp`]]));
 const FLAVOR = {
   shapeshifter: "Same idea, every screen: a site by Saturday, an app by Sunday night.",
   sparkplug: "Lights more fuses than most builders do all year.",

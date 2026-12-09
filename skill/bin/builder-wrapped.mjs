@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { scanGit, guessLogins, loginFromEmail, findRepos } from "../scan/git.mjs";
 import { scanAI } from "../scan/ai.mjs";
 import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, ghUser as ghAccount, openUrl, todayLocal } from "../scan/github.mjs";
-import { derive, hideNames } from "../scan/derive.mjs";
+import { derive, hideNames, ART } from "../scan/derive.mjs";
 import { brief, applyWords, review } from "../scan/words.mjs";
 import { HOME, addDays, exists, longDate, run } from "../scan/util.mjs";
 import { cloudMarker, inContainer, aiHere, othersOf, judge, PROMPT, LOCAL_WAYS } from "../scan/where.mjs";
@@ -137,8 +137,10 @@ function render() {
     notes = applyWords(w, words);
     fs.writeFileSync(file, JSON.stringify(w, null, 2));
   }
-  const art = {};
-  for (const a of w.card.art) { const p = path.join(SKILL, "viewer/art", a); if (exists(p)) art[a] = `data:image/jpeg;base64,${fs.readFileSync(p).toString("base64")}`; }
+  // the archetype's art, by its role, so a wrapped.json from before the tarot fronts gets them too without a rescan
+  if (ART[w.card.id]) w.card.art = ART[w.card.id];
+  const art = {}, MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
+  for (const a of w.card.art) { const p = path.join(SKILL, "viewer/art", a); if (exists(p)) art[a] = `data:${MIME[path.extname(a).toLowerCase()] || "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}`; }
   fs.writeFileSync(path.join(OUT, "wrapped-data.js"), `window.__BW__ = ${JSON.stringify({ story: w.story, card: w.card, art })};\n`);
   for (const f of ["index.html", "app.js"]) fs.copyFileSync(path.join(SKILL, "viewer/dist", f), path.join(OUT, f));
   const page = path.join(OUT, "index.html");

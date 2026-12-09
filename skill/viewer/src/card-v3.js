@@ -82,6 +82,32 @@
     const q = (a) => a.sort((m, n) => m - n)[Math.floor(a.length * .03)], ri = q(ratios.ink), rp = q(ratios.paper);
     return ri >= rp ? { color: INK, ratio: ri } : { color: PAPER, ratio: rp };
   }
+  /** name + XP on the top row (and the type line in classic). In card units, so the context may be scaled. */
+  function nameRow(o, d, T, topInk, grad) {
+    const base = grad ? 104 : 112, big = 55;
+    if (!grad) {
+      mono(o, `${T.label} TYPE`, M, 56);
+      if (d.example) { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.strokeStyle = INK; o.lineWidth = 1.25; o.beginPath(); o.roundRect(W - M - tw - 16, 40, tw + 16, 24, 12); o.stroke(); mono(o, "EXAMPLE STATS", W - M - 8, 56, "right"); }
+      else mono(o, d.stage, W - M, 56, "right");
+    }
+    o.font = `italic 400 ${big}px ${F.serif}`; const xs = String(d.xp), xw = o.measureText(xs).width; o.fillStyle = topInk; o.textAlign = "right"; let xpW;
+    if (grad) { o.font = `600 22px ${F.sans}`; const lw = o.measureText("XP").width; o.fillText("XP", W - M, base); o.font = `italic 400 ${big}px ${F.serif}`; o.fillText(xs, W - M - lw - 8, base); o.textAlign = "left"; xpW = xw + lw + 8; }
+    else { o.fillText(xs, W - M - 30, base); o.textAlign = "left"; mono(o, "XP", W - M, base, "right"); xpW = xw + 30; }
+    const ns = fit(o, d.name, (s) => `600 ${s}px ${F.sans}`, [55, 44, 35], W - 2 * M - xpW - 32); o.font = `600 ${ns}px ${F.sans}`; o.letterSpacing = `${(-0.025 * ns).toFixed(1)}px`; o.fillStyle = topInk; o.fillText(d.name, M, base); o.letterSpacing = "0px";
+  }
+  /** moves, weakness, flavour and footer: the bottom half, identical in every version (card units too) */
+  function lowerType(o, d, T, ink, soft, rule, grad) {
+    d.moves.forEach((m, i) => { const b = 652 + i * 64;
+      if (i) { o.strokeStyle = rule; o.lineWidth = 1; o.beginPath(); o.moveTo(M, b - 36); o.lineTo(W - M, b - 36); o.stroke(); }
+      o.fillStyle = ink; o.font = `600 22px ${F.sans}`; o.fillText(m.name, M, b); o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(m.text, M, b + 20);
+      o.fillStyle = ink; o.textAlign = "right"; o.font = `600 35px ${F.sans}`; o.letterSpacing = "-0.7px"; o.fillText(m.value, W - M, b + 10); o.letterSpacing = "0px"; o.textAlign = "left"; });
+    const lw2 = mono(o, "WEAKNESS", M, 844, "left", ink); o.fillStyle = ink; o.font = `600 14px ${F.sans}`; o.fillText(d.weakness[0], M + lw2 + 16, 844);
+    const vw = o.measureText(d.weakness[0]).width; o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(`· ${d.weakness[1]}`, M + lw2 + 16 + vw + 6, 844);
+    o.fillStyle = ink; o.font = `italic 400 18px ${F.serif}`; const words = d.flavor.split(" "), lines = []; let cur = "";
+    for (const w of words) { const t = cur ? cur + " " + w : w; if (o.measureText(t).width > W - 2 * M && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur);
+    lines.slice(0, 2).forEach((l, j) => o.fillText(l, M, 888 + j * 22));
+    footer(o, d, T, ink, soft, grad);
+  }
   const GRAD = { bleed: 1, frame: 1, fade: 1, dusk: 1 };
   async function paint(d, view, loadImg, variant = "classic") {
     const T = TYPES[d.rhythm], c = mk(), o = c.getContext("2d", { willReadFrequently: true }), grad = !!GRAD[variant], dusk = variant === "dusk";
@@ -103,16 +129,7 @@
     // ---------- top: name + XP (+ type line in classic)
     let topInk = ink;
     if (grad) { const pt = variant === "frame" ? { color: INK, ratio: 15 } : pickText(o, M, 56, W - 2 * M, 60); topInk = pt.color; report.topContrast = +pt.ratio.toFixed(2); report.topInk = pt.color; }
-    const base = grad ? 104 : 112, big = grad ? 55 : 55;
-    if (!grad) {
-      mono(o, `${T.label} TYPE`, M, 56);
-      if (d.example) { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.strokeStyle = INK; o.lineWidth = 1.25; o.beginPath(); o.roundRect(W - M - tw - 16, 40, tw + 16, 24, 12); o.stroke(); mono(o, "EXAMPLE STATS", W - M - 8, 56, "right"); }
-      else mono(o, d.stage, W - M, 56, "right");
-    }
-    o.font = `italic 400 ${big}px ${F.serif}`; const xs = String(d.xp), xw = o.measureText(xs).width; o.fillStyle = topInk; o.textAlign = "right";
-    if (grad) { o.font = `600 22px ${F.sans}`; const lw = o.measureText("XP").width; o.fillText("XP", W - M, base); o.font = `italic 400 ${big}px ${F.serif}`; o.fillText(xs, W - M - lw - 8, base); o.textAlign = "left"; var xpW = xw + lw + 8; }
-    else { o.fillText(xs, W - M - 30, base); o.textAlign = "left"; mono(o, "XP", W - M, base, "right"); var xpW = xw + 30; }
-    const ns = fit(o, d.name, (s) => `600 ${s}px ${F.sans}`, [55, 44, 35], W - 2 * M - xpW - 32); o.font = `600 ${ns}px ${F.sans}`; o.letterSpacing = `${(-0.025 * ns).toFixed(1)}px`; o.fillStyle = topInk; o.fillText(d.name, M, base); o.letterSpacing = "0px";
+    nameRow(o, d, T, topInk, grad);
     // ---------- window
     const wx = M, wy = 136, ww = 624, wh = 468, rad = grad ? 16 : 12;
     o.save(); o.beginPath(); o.roundRect(wx, wy, ww, wh, rad); o.clip();
@@ -124,21 +141,11 @@
     o.restore();
     if (!grad || variant === "frame" || dusk) { o.strokeStyle = dusk ? PAPER : INK; o.lineWidth = 1.5; o.beginPath(); o.roundRect(wx, wy, ww, wh, rad); o.stroke(); }
     if (grad && d.example) { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.fillStyle = PAPER; o.beginPath(); o.roundRect(wx + 16, wy + 16, tw + 20, 24, 12); o.fill(); o.strokeStyle = INK; o.lineWidth = 1.25; o.stroke(); mono(o, "EXAMPLE STATS", wx + 26, wy + 32, "left", INK); }
-    // ---------- moves, weakness, flavor (identical in every version)
-    d.moves.forEach((m, i) => { const b = 652 + i * 64;
-      if (i) { o.strokeStyle = rule; o.lineWidth = 1; o.beginPath(); o.moveTo(M, b - 36); o.lineTo(W - M, b - 36); o.stroke(); }
-      o.fillStyle = ink; o.font = `600 22px ${F.sans}`; o.fillText(m.name, M, b); o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(m.text, M, b + 20);
-      o.fillStyle = ink; o.textAlign = "right"; o.font = `600 35px ${F.sans}`; o.letterSpacing = "-0.7px"; o.fillText(m.value, W - M, b + 10); o.letterSpacing = "0px"; o.textAlign = "left"; });
-    const lw2 = mono(o, "WEAKNESS", M, 844, "left", ink); o.fillStyle = ink; o.font = `600 14px ${F.sans}`; o.fillText(d.weakness[0], M + lw2 + 16, 844);
-    const vw = o.measureText(d.weakness[0]).width; o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(`· ${d.weakness[1]}`, M + lw2 + 16 + vw + 6, 844);
-    o.fillStyle = ink; o.font = `italic 400 18px ${F.serif}`; const words = d.flavor.split(" "), lines = []; let cur = "";
-    for (const w of words) { const t = cur ? cur + " " + w : w; if (o.measureText(t).width > W - 2 * M && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur);
-    lines.slice(0, 2).forEach((l, j) => o.fillText(l, M, 888 + j * 22));
-    footer(o, d, T, ink, soft, grad);
+    lowerType(o, d, T, ink, soft, rule, grad);
     g.BuilderCards.grain(o, d.xp + (view === "stats" ? 99 : view) + variant.length, (grad ? 20 : 16) / 255);
     // re-clip the corners so the grain doesn't print outside the card
     const out = mk(), q = out.getContext("2d"); q.beginPath(); q.roundRect(0, 0, W, H, 32); q.clip(); q.drawImage(c, 0, 0);
     out.report = report; return out;
   }
-  g.CardV3 = { paint, TYPES, W, H };
+  g.CardV3 = { paint, TYPES, W, H, nameRow, lowerType };
 })(window);

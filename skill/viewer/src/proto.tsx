@@ -113,8 +113,9 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
 }
 
 type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
-type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean };
-type CardSlotProps = { front: string; views: string[]; back: string; backLit?: string; renderImg: (src: string, alt: string) => ReactNode };
+type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean; hold: () => void };
+type LiveCard = { base: HTMLCanvasElement[]; win: HTMLCanvasElement[] }; // each view whole, and its window alone (card-tarot.js)
+type CardSlotProps = { front: string; views: string[]; back: string; backLit?: string; renderImg: (src: string, alt: string) => ReactNode; live?: LiveCard };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
 // Display text is drawn for short words. A long name, repo or role shrinks until it fits the column: on one line
 // down to half its size, then wrapping after spaces, hyphens and soft()'s places onto up to `wrap` lines; never below 24px.
@@ -656,47 +657,146 @@ function FrameArchetype(c: FrameCtx) {
     </div></Fade>
   </Shell>;
 }
-// Card slot: the character card, painted from your data when the page opens. It appears once, on the last frame:
-// lenticular, so tilt (or the idle float) steps through its views, and a tap flips it to the back.
+// Card slot: the character card, painted from your data when the page opens. It appears once, on the last frame.
+// The front is lenticular, with the tarot fronts' motion (cards/archetype-tarot): view 1, the archetype's tarot scene,
+// shows with the card turned a little one way, and view 2, your year's woven ring, the other way. The views cross-fade
+// as it turns, the window slides a few pixels against the card, and a glare and a faint holo sheen follow the light.
+// Hover or drag turns it; left alone it floats and turns over every few seconds (not under reduced motion); the bars
+// under it pick a view; a tap flips it to the back. The front is one canvas using the canvas's own blend modes:
+// CSS blending inside a 3D-flipped face is unreliable in Safari.
 const CARD_ALT = `${BWD.card.xp} XP. ${BWD.card.moves.map((m: { name: string; text: string; value: string }) => `${m.name}: ${m.text}, ${m.value}`).join(". ")}. Weakness: ${BWD.card.weakness.join(", ")}.`;
 const CARD_DESC = `${D.archetype.join(" ")} card. ${CARD_ALT}`;
-const VIEW_NAMES = (n: number) => (n > 2 ? ["idle", "morph", "stats"] : ["idle", "stats"]);
+const LENS = { yaw: 14, maxY: 18, maxX: 9, hold: 5200, turn: 1500, first: 3400 }; // degrees; ms
+const VIEW_LABEL = ["Tarot view", "Year ring view"];
+const cardViews = (c: CardSlotProps) => (c.live ? c.live.base.length : 1);
+const clampN = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const smoothstep = (x: number) => { const c = clampN(x, 0, 1); return c * c * (3 - 2 * c); };
+const HOLO: [number, string][] = [[0.18, "rgba(255,255,255,0)"], [0.32, "rgba(255,120,80,0.55)"], [0.42, "rgba(255,215,100,0.55)"], [0.52, "rgba(70,210,150,0.5)"], [0.62, "rgba(90,160,255,0.55)"], [0.78, "rgba(255,255,255,0)"]];
+// The views scaled once to the size a card shows them at (the full-screen card is another size), so a frame copies
+// pixels rather than resampling the 2× paintings.
+const LENS_SIZED = new WeakMap<LiveCard, Map<number, LiveCard>>();
+function sizedFor(L: LiveCard, cw: number): LiveCard {
+  let m = LENS_SIZED.get(L); if (!m) { m = new Map(); LENS_SIZED.set(L, m); }
+  const hit = m.get(cw); if (hit) return hit;
+  const at = (src: HTMLCanvasElement, w: number, h: number) => { const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h); const x = c.getContext("2d");
+    if (x) { x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, c.width, c.height); } return c; };
+  const k = cw / 720, out = { base: L.base.map((b: HTMLCanvasElement) => at(b, cw, cw * 1008 / 720)), win: L.win.map((b: HTMLCanvasElement) => at(b, 624 * k, 468 * k)) };
+  if (m.size > 2) m.clear(); m.set(cw, out); return out;
+}
+// One frame of the live front, in card units. Each view is laid out whole (its card, then its window slid a few px as the
+// card turns, feathered to nothing at its edges so no edge ever shows), and the two cross-fade as wholes, so the window
+// and the card around it always mix the same; then the holo band (dodged) and the glare (soft light).
+const LENS_TURN = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>(); // view 2 laid out alone while the card turns
+function drawLens(cv: HTMLCanvasElement, src: LiveCard, t: number, ry: number, rx: number, gx: number, gy: number) {
+  const o = cv.getContext("2d"); if (!o) return; const k = cv.width / 720, w1 = smoothstep((t - 0.25) / 0.5), L = sizedFor(src, cv.width);
+  const view = (x: CanvasRenderingContext2D, i: number) => { x.drawImage(L.base[i], 0, 0, 720, 1008); const dx = (i - t) * -5; if (Math.abs(dx) > 0.02) x.drawImage(L.win[i], 48 + dx, 136, 624, 468); };
+  o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = 1; o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, cv.width, cv.height);
+  o.setTransform(k, 0, 0, k, 0, 0); o.imageSmoothingEnabled = true; o.imageSmoothingQuality = "high";
+  o.save(); o.beginPath(); o.roundRect(0, 0, 720, 1008, 32); o.clip();
+  if (w1 < 0.998) view(o, 0);
+  if (w1 >= 0.998) view(o, 1);
+  else if (w1 > 0.002) {
+    let c2 = LENS_TURN.get(cv); if (!c2 || c2.width !== cv.width || c2.height !== cv.height) { c2 = document.createElement("canvas"); c2.width = cv.width; c2.height = cv.height; LENS_TURN.set(cv, c2); }
+    const x = c2.getContext("2d");
+    if (x) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c2.width, c2.height); x.setTransform(k, 0, 0, k, 0, 0); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high"; view(x, 1);
+      o.save(); o.setTransform(1, 0, 0, 1, 0, 0); o.globalAlpha = w1; o.drawImage(c2, 0, 0); o.restore(); }
+  }
+  // the holo: a rainbow band 2.6× the card, placed against the light like a CSS background (115°, so it runs diagonally)
+  const bw = 720 * 2.6, bh = 1008 * 2.6, mx = (720 - bw) * (1 - gx / 100) + bw / 2, my = (1008 - bh) * (1 - gy / 100) + bh / 2;
+  const a = (115 * Math.PI) / 180, dx = Math.sin(a), dy = -Math.cos(a), half = (Math.abs(bw * dx) + Math.abs(bh * dy)) / 2;
+  const hg = o.createLinearGradient(mx - dx * half, my - dy * half, mx + dx * half, my + dy * half); HOLO.forEach(([s, c]: [number, string]) => hg.addColorStop(s, c));
+  o.globalAlpha = 0.22 + Math.min(0.28, (Math.abs(ry) + Math.abs(rx)) / 60); o.globalCompositeOperation = "color-dodge"; o.fillStyle = hg; o.fillRect(0, 0, 720, 1008);
+  const lx = (gx / 100) * 720, ly = (gy / 100) * 1008, R = Math.max(Math.hypot(lx, ly), Math.hypot(720 - lx, ly), Math.hypot(lx, 1008 - ly), Math.hypot(720 - lx, 1008 - ly));
+  const gg = o.createRadialGradient(lx, ly, 0, lx, ly, R); gg.addColorStop(0, "rgba(255,255,255,0.55)"); gg.addColorStop(0.22, "rgba(255,246,230,0.22)"); gg.addColorStop(0.52, "rgba(255,255,255,0)");
+  o.globalAlpha = 1; o.globalCompositeOperation = "soft-light"; o.fillStyle = gg; o.fillRect(0, 0, 720, 1008);
+  o.restore(); o.globalCompositeOperation = "source-over"; o.globalAlpha = 1;
+}
 // The back is glossy plastic: a band of its lit copy shows through this mask, and the band slides a little as the card tilts.
 const GLOSS = "linear-gradient(105deg, transparent 36%, rgba(0,0,0,0.4) 44%, #000 48%, rgba(0,0,0,0.36) 51%, transparent 57%, transparent 61%, rgba(0,0,0,0.5) 62.5%, transparent 64%)";
 function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode }) {
-  const desc = p.descId || "bw-card-desc";
-  const [tilt, setTilt] = useState<[number, number]>([0, 0]); const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false);
+  const desc = p.descId || "bw-card-desc"; const reduced = useReduced();
+  const live = p.lenticular ? p.card.live : undefined; const n = live ? live.base.length : 1;
+  const Y = n > 1 ? LENS.yaw : 0, MY = n > 1 ? LENS.maxY : 8, MX = n > 1 ? LENS.maxX : 8;
+  const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false); const [vi, setVi] = useState(0);
   const [turning, setTurning] = useState(false); const turnT = useRef(0);
-  const touched = useRef(false); const [float, setFloat] = useState(0);
-  useEffect(() => { if (!p.lenticular) return undefined; let raf = 0; const t0 = performance.now();
-    const step = (now: number) => { if (!touched.current) setFloat(Math.sin(((now - t0) / 4000) * Math.PI * 2)); raf = requestAnimationFrame(step); };
-    raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, [p.lenticular]);
-  useEffect(() => () => window.clearTimeout(turnT.current), []);
-  const eased = touched.current || !p.lenticular;
-  const tx = eased ? tilt[0] : float * 8; const ty = eased ? tilt[1] : Math.cos(float * 1.3) * 2;
-  const n = p.lenticular ? p.card.views.length : 1; const vi = Math.max(0, Math.min(n - 1, Math.floor(((tx + 8) / 16) * n)));
+  const tiltEl = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null); const gloss = useRef<HTMLDivElement | null>(null);
+  // the motion's state lives outside React: one frame loop writes the transform and draws the front
+  const s = useRef({ ry: -Y, rx: 0, tRy: -Y, tRx: 0, gx: 50, gy: 30, tGx: 50, tGy: 30, hover: false, drag: false, moved: 0, dragged: false, lastX: 0, lastY: 0,
+    next: 0, tw: null as null | { a: number; b: number; t0: number }, press: false, flipped: false, vi: 0, drawn: "" }).current;
+  s.press = press; s.flipped = flipped;
   const h = Math.round(p.w * 1008 / 720);
+  useEffect(() => () => window.clearTimeout(turnT.current), []);
+  useEffect(() => {
+    let raf = 0, last = performance.now(); const t0 = last; s.next = last + LENS.first;
+    if (!s.hover && !s.drag) { s.ry = s.tRy = -Y; s.tw = null; } // the card arrives (or changes) at view 1
+    // the canvas at the size it is shown: the story's stage scales the card to fit the screen, so measure it (by height,
+    // which the turn barely changes; again now and then, as the frame settles or the window changes), at up to 2× the
+    // pixels and never past the painted views
+    const el = cv.current; let fr = 0;
+    const size = () => { if (!el || !live) return; const k = Math.max(1, el.getBoundingClientRect().height / Math.max(1, el.offsetHeight)), d = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.min(live.base[0].width, Math.round(p.w * d * k)); if (Math.abs(cw - el.width) > 2) { el.width = cw; el.height = Math.round((cw * 1008) / 720); } };
+    size();
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000), time = (now - t0) / 1000; last = now; if (++fr % 30 === 0) size();
+      // left alone, it turns to the other view every few seconds, easing over LENS.turn
+      if (Y && !reduced && !s.hover && !s.drag && !s.flipped && now > s.next) { s.tw = { a: s.tRy, b: s.tRy > 0 ? -Y : Y, t0: now }; s.next = now + LENS.turn + LENS.hold; }
+      if (s.tw) { const q = Math.min(1, (now - s.tw.t0) / LENS.turn); s.tRy = s.tw.a + (s.tw.b - s.tw.a) * smoothstep(q); if (q >= 1) s.tw = null; }
+      const f = 1 - Math.exp(-dt * (reduced ? 60 : 9)), fl = 1 - Math.exp(-dt * 12);
+      s.ry += (s.tRy - s.ry) * f; s.rx += (s.tRx - s.rx) * f; s.gx += (s.tGx - s.gx) * fl; s.gy += (s.tGy - s.gy) * fl;
+      const idle = !reduced && !s.drag && !s.hover; // and it floats: a little sway and lift
+      const ry = s.ry + (idle ? Math.sin(time * 0.9) * 2.2 : 0), rx = s.rx + (idle ? Math.sin(time * 0.7 + 1) * 1.6 : 0), lift = reduced ? 0 : Math.sin(time * 1.1) * 6 * (p.w / 430);
+      if (tiltEl.current) tiltEl.current.style.transform = `translate3d(0,${lift.toFixed(2)}px,0) scale(${s.press ? 0.96 : 1}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+      if (gloss.current) { const m = `${(50 + ry * 1.25).toFixed(1)}% 0`; gloss.current.style.setProperty("mask-position", m); gloss.current.style.setProperty("-webkit-mask-position", m); }
+      const t = Y ? clampN((ry + Y) / (2 * Y), 0, 1) : 0, v = t < 0.5 ? 0 : 1;
+      if (v !== s.vi) { s.vi = v; setVi(v); }
+      if (live && el && !s.flipped) { // drawn only when something moved (under reduced motion, only on input)
+        const gx = s.hover ? s.gx : clampN(50 + (ry / LENS.maxY) * 48, 0, 100), gy = s.hover ? s.gy : clampN(30 - (rx / LENS.maxX) * 30 + (reduced ? 0 : Math.sin(time * 0.6) * 4), 0, 100);
+        const key = `${el.width}|${t.toFixed(3)}|${ry.toFixed(2)}|${rx.toFixed(2)}|${gx.toFixed(1)}|${gy.toFixed(1)}`;
+        if (key !== s.drawn) { s.drawn = key; drawLens(el, live, t, ry, rx, gx, gy); }
+      } else s.drawn = "";
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
+  }, [live, p.w, h, reduced, Y]);
+  const toView = (i: number, hold: number) => { s.tw = null; s.tRy = i ? Y : -Y; s.tRx = 0; s.next = performance.now() + hold; };
+  const settle = () => toView(s.ry > 0 ? 1 : 0, 1800); // let go between views: back to the nearer one
+  type PE = { pointerType: string; currentTarget: HTMLDivElement; clientX: number; clientY: number };
+  const onMove = (e: PE) => {
+    const r = e.currentTarget.getBoundingClientRect(), px = clampN((e.clientX - r.left) / r.width, 0, 1), py = clampN((e.clientY - r.top) / r.height, 0, 1);
+    if (e.pointerType === "mouse") { s.hover = true; s.tw = null; s.tGx = px * 100; s.tGy = py * 100; s.tRy = (px - 0.5) * 2 * MY; s.tRx = -(py - 0.5) * 2 * MX * 0.7; return; }
+    if (!s.drag) return; // a finger or pen turns it by dragging
+    const dx = e.clientX - s.lastX, dy = e.clientY - s.lastY; s.lastX = e.clientX; s.lastY = e.clientY; s.moved += Math.abs(dx) + Math.abs(dy);
+    s.tRy = clampN(s.tRy + dx * 0.3, -MY, MY); s.tRx = clampN(s.tRx - dy * 0.2, -MX, MX);
+  };
   const face: CSSProperties = { position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
   const Tag = (p.flip ? "button" : "div") as "button";
-  return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16 }}>
+  const flip = (to: boolean) => { setFlipped(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
+  return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: n > 1 ? 6 : 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
-      {/* the tilt (pointer or idle float) turns the card and its corner control together; the flip turns only the faces */}
-      <div onPointerMove={(e: { currentTarget: HTMLDivElement; clientX: number; clientY: number }) => { touched.current = true; const r = e.currentTarget.getBoundingClientRect(); setTilt([((e.clientX - r.left) / r.width - 0.5) * 16, -((e.clientY - r.top) / r.height - 0.5) * 16]); }}
-        onPointerLeave={() => { touched.current = false; setTilt([0, 0]); setPress(false); }}
-        style={{ position: "relative", width: p.w, height: h, transformStyle: "preserve-3d", transform: `scale(${press ? 0.96 : 1}) rotateY(${tx}deg) rotateX(${ty}deg)`, transition: eased ? `transform 600ms ${EASE}` : "none" }}>
+      {/* the tilt (pointer, drag or the idle float) turns the card and its corner control together; the flip turns only the faces */}
+      <div ref={tiltEl} onPointerMove={onMove}
+        onPointerDown={(e: PE) => { if (e.pointerType === "mouse") return; s.drag = true; s.moved = 0; s.dragged = false; s.lastX = e.clientX; s.lastY = e.clientY; s.tw = null; }}
+        onPointerUp={() => { if (!s.drag) return; s.drag = false; s.dragged = s.moved > 8; settle(); }}
+        onPointerCancel={() => { if (!s.drag) return; s.drag = false; settle(); }}
+        onPointerLeave={(e: PE) => { setPress(false); if (e.pointerType === "mouse" && s.hover) { s.hover = false; settle(); } }}
+        style={{ position: "relative", width: p.w, height: h, transformStyle: "preserve-3d", touchAction: n > 1 ? "none" : undefined }}>
         <Tag data-interactive="1" data-ko="1" {...(p.flip ? { "aria-label": flipped ? "Show card front" : "Flip card to the back", "aria-describedby": desc } : { role: "img", "aria-label": CARD_DESC })}
           onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
-          onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!p.flip) return; setFlipped(!flipped); setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); }}
+          onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (s.dragged) { s.dragged = false; return; } if (p.flip) flip(!flipped); }}
           style={{ all: "unset", display: "block", cursor: p.flip ? "pointer" : "default", position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `rotateY(${flipped ? 180 : 0}deg)`, transition: `transform 600ms ${EASE}` }}>
-          <div style={face}>{(p.lenticular ? p.card.views : [p.card.front]).map((src: string, i: number) => <div key={src} style={{ position: "absolute", inset: 0, opacity: i === vi ? 1 : 0, transition: "opacity 160ms linear" }}>{p.card.renderImg(src, `${D.archetype.join(" ")} card, ${p.lenticular ? VIEW_NAMES(n)[i] + " view" : "front"}`)}</div>)}</div>
+          <div style={face}>{live ? <canvas ref={cv} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", display: "block" }} />
+            : p.card.front ? p.card.renderImg(p.card.front, `${D.archetype.join(" ")} card, front`) : null}</div>
           <div style={{ ...face, transform: "rotateY(180deg)" }}>{p.card.renderImg(p.card.back, `Card back: ${D.name}'s ${D.year} stats`)}
-            {p.card.backLit ? <div aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", WebkitMaskImage: GLOSS, maskImage: GLOSS, WebkitMaskSize: "300% 100%", maskSize: "300% 100%", WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskPosition: `${50 + tx * 1.25}% 0`, maskPosition: `${50 + tx * 1.25}% 0`, transition: eased ? `mask-position 600ms ${EASE}, -webkit-mask-position 600ms ${EASE}` : "none" }}>{p.card.renderImg(p.card.backLit, "")}</div> : null}</div>
+            {p.card.backLit ? <div ref={gloss} aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", WebkitMaskImage: GLOSS, maskImage: GLOSS, WebkitMaskSize: "300% 100%", maskSize: "300% 100%", WebkitMaskRepeat: "no-repeat", maskRepeat: "no-repeat", WebkitMaskPosition: "50% 0", maskPosition: "50% 0" }}>{p.card.renderImg(p.card.backLit, "")}</div> : null}</div>
         </Tag>
         {/* the corner control sits on the card's corner, a little in front of it, so it moves with the card (and a touch more) */}
         {p.corner ? <div style={{ position: "absolute", top: -13, right: -13, transform: "translateZ(24px)" }}>{p.corner(turning)}</div> : null}
       </div>{p.flip ? <span id={desc} hidden>{CARD_DESC}</span> : null}
     </div>
-    {p.lenticular ? <div style={{ display: "flex", gap: 8 }}>{p.card.views.map((_: string, i: number) => <span key={i} style={{ width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} />)}</div> : null}
+    {/* the views' bars, which also pick a view (and bring the front round) */}
+    {n > 1 ? <div data-interactive="1" style={{ display: "flex", gap: 4 }}>{VIEW_LABEL.slice(0, n).map((lab: string, i: number) => <button key={lab} aria-label={lab} aria-pressed={vi === i}
+      onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (flipped) flip(false); toView(i, LENS.hold * 2); }} style={{ all: "unset", cursor: "pointer", padding: "10px 2px" }}>
+      <span style={{ display: "block", width: 24, height: 4, borderRadius: 2, background: i === vi ? fg(p.light) : col(p.light, 0.24), transition: "background 160ms" }} /></button>)}</div> : null}
   </div>;
 }
 // ---------- 9 · Card (expand / share / save / replay)
@@ -728,6 +828,104 @@ function trapTab(root: HTMLElement | null, e: { key: string; shiftKey: boolean; 
   const i = f.indexOf(document.activeElement as HTMLElement); e.preventDefault();
   f[e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i + 1) % f.length].focus();
 }
+// ---------- 9 · Your year ring: the card's second view, taken apart right before the card is handed over. card-tarot.js
+// draws it (the card's own function), part by part: the days clockwise from your first day, the weekdays woven round,
+// your hours at the core, and last the shape your type gives it (a lean toward your hours, a lobe per surface or AI tool,
+// longer weekend spokes, an even pace), so it starts round and plain and turns into yours. A hairline guide lights the
+// part being drawn and fades when the next begins; each part's row comes in with it.
+type RingInk = { day: string; end: string; strands: string[]; core: string[]; peak: string; dot: string; rule: string };
+type TarotApi = { ring: (o: CanvasRenderingContext2D, d: unknown, p?: Record<string, number>) => void; ringCenter: (d: unknown) => number[]; ringShape: (d: unknown, m: number) => (a: number) => number; RING: Record<string, RingInk>; RING_GEOM: { R0: number; Rb: number; core: number; reach: number } };
+const TAROT = (window as unknown as { CardTarot?: TarotApi }).CardTarot;
+const RING_ON = !!(TAROT && TAROT.ring && /^tarot-/.test(String((BWD.card.art || [])[0] || "")) && (BWD.card.days || []).length > 0);
+// the card's data for its painter: where the year starts, and the lobes (a Shapeshifter's surfaces, a Maestro's AI tools)
+const ringData = () => ({ ...BWD.card, from: D.from, lobes: BWD.card.id === "shapeshifter" ? D.surfaces.length : BWD.card.id === "maestro" ? (D.aiTools || []).length : 0 });
+// each part's [start, length] in ms from the frame's mount; each row, with its guide, comes in as its part starts
+const RING_T: Record<string, number[]> = { line: [300, 500], spokes: [500, 1900], braid: [2700, 2000], core: [5000, 700], hours: [5400, 1100], shape: [6800, 1300] };
+const RING_ROWS = [500, 2700, 5000, 6800], RING_DONE = 8500;
+const MON3 = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+function ringRows(ink: RingInk): { k: string; text: string; mark: string; hollow?: boolean }[] {
+  const r = BWD.card.rhythm, n = ringData().lobes, lobes = n >= 3 ? Math.min(6, n) : 0, maestro = BWD.card.id === "maestro";
+  const lean = r === "midnight" ? "Leans toward midnight, like your hours." : r === "sunrise" ? "Leans toward morning, like your hours." : r === "weekend" ? "Weekend spokes run longer." : "Even spokes, even braid: a steady pace.";
+  const lobe = !lobes ? "" : n > 6 ? `${lobes} lobes, for your many ${maestro ? "AI tools" : "surfaces"}.` : `${lobes} lobes, one per ${maestro ? "AI tool" : "surface"}.`;
+  return [
+    { k: "Days", text: "A spoke for every day. Longer, more commits.", mark: ink.day },
+    { k: "Weekdays", text: "A strand for each weekday. Thicker, more commits.", mark: ink.strands[0] },
+    { k: "Hours", text: NB(`A bar for each hour. Longest at ${HOUR_FULL(D.peakHour)}, your peak.`), mark: ink.peak },
+    { k: "Shape", text: lobe ? `${lean.replace(/, like your hours\.$|: a steady pace\.$/, ".")} ${lobe}` : lean, mark: ink.day, hollow: true },
+  ];
+}
+function RingBuild(p: { size: number; reduced: boolean; onStep?: (k: number) => void; focus: number; done: boolean }) {
+  const T = TAROT as TarotApi, d = useRef(ringData()).current, G = T.RING_GEOM, [rx, ry] = T.ringCenter(d);
+  const cv = useRef<HTMLCanvasElement | null>(null); const [step, setStep] = useState(-1);
+  const focus = useRef(p.focus), done = useRef(p.done), paint = useRef<(() => void) | null>(null); focus.current = p.focus; done.current = p.done;
+  const S = p.size, C = S / 2, top = 24, s = (C - top / 2) / G.reach, cy = C + top / 2; // the start label sits above the ring's reach
+  useEffect(() => {
+    const c = cv.current, o = c ? c.getContext("2d") : null; if (!c || !o) return;
+    const dpr = Math.min(3, window.devicePixelRatio || 1); c.width = Math.round(S * dpr); c.height = Math.round(S * dpr);
+    const gc = document.createElement("canvas"); gc.width = c.width; gc.height = c.height; const g = gc.getContext("2d"); // the rest of the ring, to fade under a picked part
+    const t0 = performance.now(); let raf = 0, last = "", st = -2; const q: Record<string, number> = {};
+    const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const part = (k: string, t: number) => { const [a, len] = RING_T[k]; return p.reduced ? (t >= a ? 1 : 0) : ease(clampN((t - a) / len, 0, 1)); };
+    const at = (x: CanvasRenderingContext2D) => x.setTransform(dpr * s, 0, 0, dpr * s, dpr * (C - rx * s), dpr * (cy - ry * s));
+    const draw = () => { const f = focus.current; o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, c.width, c.height);
+      if (f < 0 || f > 2 || !g) { at(o); T.ring(o, d, q); return; } // nothing picked, or Shape: the whole ring
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, gc.width, gc.height); at(g); T.ring(g, d, q);
+      o.globalAlpha = 0.2; o.drawImage(gc, 0, 0); o.globalAlpha = 1;
+      const z = { line: 0, spokes: 0, braid: 0, core: 0, hours: 0, shape: q.shape };
+      at(o); T.ring(o, d, f === 0 ? { ...z, line: q.line, spokes: q.spokes } : f === 1 ? { ...z, braid: q.braid } : { ...z, core: q.core, hours: q.hours }); };
+    Object.keys(RING_T).forEach((k: string) => { q[k] = part(k, 0); }); paint.current = draw;
+    const tick = (now: number) => {
+      const t = done.current ? RING_DONE + 100 : now - t0; Object.keys(RING_T).forEach((k: string) => { q[k] = part(k, t); }); // a picked part finishes the build at once
+      const key = Object.keys(q).map((k: string) => q[k].toFixed(3)).join() + focus.current;
+      if (key !== last) { last = key; draw(); }
+      const k = t >= RING_DONE ? 4 : RING_ROWS.filter((a: number) => t >= a).length - 1; if (k !== st) { st = k; setStep(k); if (p.onStep) p.onStep(k); }
+      if (t < RING_DONE + 60) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick); return () => { cancelAnimationFrame(raf); paint.current = null; };
+  }, [S, p.reduced]);
+  useEffect(() => { if (paint.current) paint.current(); }, [p.focus]);
+  const gk = p.focus >= 0 ? p.focus : step, guide = (k: number): CSSProperties => ({ opacity: gk === k ? 1 : 0, transition: `opacity 420ms ${EASE}` });
+  // a guide on the ring's own shape: a radius bent as the ring bends it (round while it builds, the type's own once shaped)
+  const outline = (R: number, m: number) => { const f = T.ringShape(d, m); let z = ""; for (let k = 0; k <= 240; k++) { const a = -Math.PI / 2 + (k / 240) * 2 * Math.PI, r = R * f(a) * s; z += `${k ? "L" : "M"}${(C + Math.cos(a) * r).toFixed(2)} ${(cy + Math.sin(a) * r).toFixed(2)}`; } return z; };
+  const shaped = p.done || step >= 3 ? 1 : 0;
+  const ink = "rgba(26,26,31,0.42)", from = new Date(`${D.from}T12:00:00`), start = isNaN(from.getTime()) ? "" : `START · ${MON3[from.getMonth()]} ${from.getDate()}`;
+  const ra = (G.reach - 6) * s, a0 = -Math.PI / 2, a1 = a0 + 0.42, at = (a: number, r: number) => [C + Math.cos(a) * r, cy + Math.sin(a) * r];
+  const [x0, y0] = at(a0 + 0.03, ra), [x1, y1] = at(a1, ra), dir = [-Math.sin(a1), Math.cos(a1)], nrm = [Math.cos(a1), Math.sin(a1)]; // the clockwise arrow, near twelve
+  const head = `M${(x1 - dir[0] * 6 + nrm[0] * 3.5).toFixed(1)} ${(y1 - dir[1] * 6 + nrm[1] * 3.5).toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}L${(x1 - dir[0] * 6 - nrm[0] * 3.5).toFixed(1)} ${(y1 - dir[1] * 6 - nrm[1] * 3.5).toFixed(1)}`;
+  const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
+  return <div data-ko="1" role="img" aria-label={`Your year ring: a spoke for each of your ${NUM(D.activeDays)} days, a strand for each weekday, and a bar for each hour, longest at ${HOUR_FULL(D.peakHour)}.`} style={{ position: "relative", width: S, height: S, flex: "none", alignSelf: "center" }}>
+    <canvas ref={cv} style={{ position: "absolute", inset: 0, width: S, height: S }} />
+    <svg width={S} height={S} viewBox={`0 0 ${S} ${S}`} aria-hidden="true" style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+      <g style={guide(0)} fill="none" stroke={ink} strokeWidth={1}><path d={`M${C} ${cy - G.core * s}V${cy - ra}`} strokeDasharray="3 4" /><path d={`M${x0.toFixed(1)} ${y0.toFixed(1)}A${ra.toFixed(1)} ${ra.toFixed(1)} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`} /><path d={head} /></g>
+      <g style={guide(1)} fill="none" stroke={ink} strokeWidth={1} strokeDasharray="3 4"><path d={outline(G.Rb, shaped) + "Z"} /></g>
+      <g style={guide(2)} fill="none" stroke={ink} strokeWidth={1} strokeDasharray="3 4"><circle cx={C} cy={cy} r={G.core * s} /></g>
+      <g style={guide(3)} fill="none">{/* the shape, traced clockwise from twelve along the ring's own line */}
+        <path d={outline(G.R0 - 3, 1)} stroke="rgba(26,26,31,0.62)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" style={{ strokeDashoffset: gk === 3 ? 0 : 1, transition: p.reduced ? "none" : `stroke-dashoffset 1200ms ${EASE}` }} /></g>
+      {start ? <text x={C} y={top - 8} textAnchor="middle" style={{ ...T9, fill: "rgba(26,26,31,0.86)", opacity: step >= 0 ? 1 : 0, transition: `opacity 420ms ${EASE}` }}>{start}</text> : null}
+    </svg>
+  </div>;
+}
+function FrameRing(c: FrameCtx) {
+  const T = TAROT as TarotApi, ink = T.RING[BWD.card.rhythm] || T.RING.weekend, rows = ringRows(ink);
+  const [step, setStep] = useState(-1), [sel, setSel] = useState(-1), [hov, setHov] = useState(-1), on = sel >= 0 ? sel : clampN(step, 0, 3);
+  // the ring is wider than the text column: into the gap and the margin beside it, never past the stage
+  const size = FMT.two ? Math.min(420, 326 + 2 * (Math.min(FMT.gap, FMT.colX) - 16)) : clampN(FMT.h - 476, 260, 360);
+  const pick = (i: number) => { setSel(i); c.hold(); };
+  const head = <Fade d={100} ko><Label light>Your card’s second view</Label><div style={{ ...TS.title, color: INK.riso, marginTop: 16 }}>Your year, woven into one ring.</div></Fade>;
+  const key = <Fade d={RING_ROWS[0]} y={12} ko>
+    <div role="group" aria-label="The ring’s four parts" style={{ display: "flex", columnGap: 18, boxShadow: "inset 0 -1px 0 rgba(26,26,31,0.16)" }}>
+      {rows.map((r: { k: string; mark: string; hollow?: boolean }, i: number) => <button key={r.k} data-interactive="1" aria-pressed={i === on} title={`Show the ${r.k.toLowerCase()}`}
+        onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); pick(i); }} onPointerEnter={() => setHov(i)} onPointerLeave={() => setHov(-1)}
+        style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "10px 0 9px", boxShadow: `inset 0 -2px 0 ${i === on ? INK.riso : "transparent"}`, transition: `box-shadow 300ms ${EASE}` }}>
+        <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, flex: "none", boxSizing: "border-box", border: `1.5px solid ${r.mark}`, background: step >= i && !r.hollow ? r.mark : "transparent", transition: `background 360ms ${EASE}` }} />
+        <span style={{ ...TS.tick, color: col(true, i === on || i === hov ? 1 : 0.8) }}>{r.k}</span></button>)}
+    </div>
+    <div aria-live={sel >= 0 ? "polite" : undefined} style={{ display: "grid", marginTop: 14 }}>{/* one caption at a time, all in one cell so nothing moves */}
+      {rows.map((r: { k: string; text: string }, i: number) => <div key={r.k} aria-hidden={i !== on} style={{ gridArea: "1 / 1", ...TS.body, color: col(true, 0.88), opacity: i === on ? 1 : 0, transform: `translateY(${i === on ? 0 : i < on ? -6 : 6}px)`, transition: `opacity 320ms ${EASE}, transform 320ms ${EASE}` }}>{r.text}</div>)}
+    </div></Fade>;
+  const ring = <RingBuild size={size} reduced={c.reduced} onStep={setStep} focus={sel} done={sel >= 0} />;
+  return FMT.two ? <Shell solo side={ring}>{head}{key}</Shell> : <Shell>{head}{ring}{key}</Shell>;
+}
 function FrameCard(c: FrameCtx) {
   const [toast, setToast] = useState(""); const [sheet, setSheet] = useState<null | "share" | "save">(null);
   const set = useShareSet(c.card); const slot = useRef<HTMLDivElement | null>(null); const tid = useRef(0);
@@ -735,7 +933,7 @@ function FrameCard(c: FrameCtx) {
   const expand = () => { const el = slot.current && slot.current.querySelector("[data-card-slot]"); if (el) c.expand(el.getBoundingClientRect()); };
   return <>
     <Shell center>
-      <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{c.card.views.length > 2 ? "Tilt for three views. Tap to flip." : "Tilt for two views. Tap to flip."}</div></Fade>
+      <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{cardViews(c.card) > 1 ? "Tilt for two views. Tap to flip." : "Tap to flip."}</div></Fade>
       <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ opacity: c.focused ? 0 : 1 }}>
         <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
       </div></Fade>
@@ -751,14 +949,14 @@ function FrameCard(c: FrameCtx) {
 function PressBtn(p: { label: string; on: () => void; primary?: boolean; icon?: string; grow?: number }) {
   const [press, setPress] = useState(false); const [hover, setHover] = useState(false);
   return <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)} onPointerEnter={() => setHover(true)} onPointerLeave={() => { setPress(false); setHover(false); }}
-    style={{ ...TS.label, flex: p.grow || 1, minWidth: 0, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: p.primary ? "none" : "1px solid rgba(26,26,31,0.32)", background: p.primary ? (hover ? "#2A2A31" : INK.riso) : (hover ? "rgba(26,26,31,0.08)" : "transparent"), color: p.primary ? "#F4EFE6" : INK.riso, cursor: "pointer", transform: press ? "scale(0.96)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms` }}>{p.icon ? <Icon d={p.icon} /> : null}{p.label}</button>;
+    style={{ ...TS.label, flex: p.grow || 1, minWidth: 0, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, border: "none", boxShadow: p.primary ? "inset 0 0 0 1px rgba(26,26,31,0.12), 0 1px 2px rgba(26,26,31,0.08), 0 8px 20px -6px rgba(26,26,31,0.24)" : "inset 0 0 0 1px rgba(26,26,31,0.2)", background: p.primary ? (hover ? "#FFFFFF" : "#FBF8F2") : (hover ? "rgba(26,26,31,0.05)" : "transparent"), color: INK.riso, cursor: "pointer", transform: press ? "scale(0.96)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms` }}>{p.icon ? <Icon d={p.icon} /> : null}{p.label}</button>;
 }
 function IconBtn(p: { icon: string; label: string; on: () => void; size?: number; raised?: boolean; style?: CSSProperties }) {
   const [press, setPress] = useState(false); const [hover, setHover] = useState(false); const s = p.size || 48;
   return <button data-interactive="1" aria-label={p.label} title={p.label} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)} onPointerEnter={() => setHover(true)} onPointerLeave={() => { setPress(false); setHover(false); }}
     style={{ all: "unset", boxSizing: "border-box", width: s, height: s, flex: "none", borderRadius: s / 2, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.riso,
-      background: p.raised ? (hover ? "#FFFFFF" : "#F7F2EA") : (hover ? "rgba(26,26,31,0.08)" : "transparent"),
-      boxShadow: p.raised ? "inset 0 0 0 1px rgba(26,26,31,0.14), 0 6px 16px rgba(26,26,31,0.2)" : "inset 0 0 0 1px rgba(26,26,31,0.32)",
+      background: p.raised ? (hover ? "#FFFFFF" : "#F7F2EA") : (hover ? "rgba(26,26,31,0.05)" : "transparent"),
+      boxShadow: p.raised ? "inset 0 0 0 1px rgba(26,26,31,0.14), 0 6px 16px rgba(26,26,31,0.2)" : "inset 0 0 0 1px rgba(26,26,31,0.2)",
       transform: press ? "scale(0.94)" : "scale(1)", transition: `transform 160ms ${EASE}, background 160ms`, ...p.style }}><Icon d={p.icon} /></button>;
 }
 function CornerBtn(p: { label: string; on: () => void; hide?: boolean }) {
@@ -781,17 +979,26 @@ function painter(W: number, H: number): [HTMLCanvasElement, Painter] {
   const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
   return [cv, { g: cv.getContext("2d") as CanvasRenderingContext2D, ops: [], ko: [] }];
 }
-// The story's Bayer field at the share size: square dots on a grid, one threshold per cell. Words and the card keep a
-// clearing of their own, as the story's knock-outs do: no strip through the field, no scrim behind the text.
-function ditherField(P: Painter, W: number, H: number, glows: Glow3[], pitch: number, dot: number) {
-  const g = P.g;
+// The share images' field: fine square dots on a grid, one Bayer threshold per cell, each glow's colour kept at `ink` of
+// its strength over the ground. Near the words and the card the field thins and pales, as the story's field does near its
+// words (to KO_V of its tone, KO_TONE of its colour, eased over `ramp` px): the words sit inside the field, with no hole
+// or panel cut around them and no scrim behind them.
+type ShareFx = { pitch: number; dot: number; ink: number; ramp: number };
+const SHARE_KO_V = 0.18, SHARE_KO_TONE = 0.4, SHARE_STEPS = 6;
+function ditherField(P: Painter, W: number, H: number, base: number[], glows: Glow3[], fx: ShareFx) {
+  const { pitch, dot, ink, ramp } = fx, o = (pitch - dot) / 2, paths = glows.map(() => Array.from({ length: SHARE_STEPS + 1 }, () => new Path2D()));
   for (let j = 0, y = 0; y < H; j++, y += pitch) for (let i = 0, x = 0; x < W; i++, x += pitch) {
-    const cx = x + pitch / 2, cy = y + pitch / 2;
-    if (P.ko.some((k: number[]) => cx > k[0] && cx < k[0] + k[2] && cy > k[1] && cy < k[1] + k[3])) continue;
-    let v = 0; let c: number[] | null = null;
-    for (const gl of glows) { const dx = (cx - gl.x) / gl.r, dy = (cy - gl.y) / gl.r; const e = gl.a * Math.exp(-2.4 * (dx * dx + dy * dy)); if (e > v) { v = e; c = gl.c; } }
-    if (c && v > (BAYER4[(j % 4) * 4 + (i % 4)] + 0.5) / 16) { g.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; g.fillRect(x + (pitch - dot) / 2, y + (pitch - dot) / 2, dot, dot); }
+    const cx = x + pitch / 2, cy = y + pitch / 2; let near = 1;
+    for (const k of P.ko) {
+      const dx = Math.max(k[0] - cx, 0, cx - k[0] - k[2]), dy = Math.max(k[1] - cy, 0, cy - k[1] - k[3]); if (dx >= ramp || dy >= ramp) continue;
+      const t = Math.min(1, Math.hypot(dx, dy) / ramp); near = Math.min(near, t * t * (3 - 2 * t)); if (near <= 0) break;
+    }
+    let v = 0, c = -1;
+    glows.forEach((gl: Glow3, n: number) => { const dx = (cx - gl.x) / gl.r, dy = (cy - gl.y) / gl.r, e = gl.a * Math.exp(-2.4 * (dx * dx + dy * dy)); if (e > v) { v = e; c = n; } });
+    if (c >= 0 && v * (SHARE_KO_V + (1 - SHARE_KO_V) * near) > (BAYER4[(j % 4) * 4 + (i % 4)] + 0.5) / 16) paths[c][Math.round(near * SHARE_STEPS)].rect(x + o, y + o, dot, dot);
   }
+  glows.forEach((gl: Glow3, n: number) => paths[n].forEach((path: Path2D, q: number) => { const k = ink * (SHARE_KO_TONE + (1 - SHARE_KO_TONE) * (q / SHARE_STEPS));
+    P.g.fillStyle = `rgb(${gl.c.map((v: number, m: number) => Math.round(base[m] + (v - base[m]) * k)).join(",")})`; P.g.fill(path); }));
 }
 // One line at baseline y, with its clearing. Mono labels are spaced by hand: canvas letter-spacing isn't in every browser yet.
 function put(P: Painter, s: string, x: number, y: number, font: string, px: number, color: string, o: { ls?: number; right?: boolean; pad?: number } = {}): number {
@@ -832,9 +1039,11 @@ function drawCard(P: Painter, img: HTMLImageElement, x: number, y: number, w: nu
     if (light) { g.shadowColor = "rgba(26,26,31,0.5)"; g.shadowBlur = 3; g.drawImage(img, -w / 2, -h / 2, w, h); }
     g.shadowColor = light ? "rgba(26,26,31,0.24)" : "rgba(0,0,0,0.55)"; g.shadowBlur = 72; g.shadowOffsetY = 32; g.drawImage(img, -w / 2, -h / 2, w, h); g.restore(); });
 }
-function finish(P: Painter, W: number, H: number, base: string, glows: Glow3[], pitch: number, dot: number) {
-  P.g.fillStyle = base; P.g.fillRect(0, 0, W, H); ditherField(P, W, H, glows, pitch, dot); P.ops.forEach((f: () => void) => f());
+function finish(P: Painter, W: number, H: number, base: number[], glows: Glow3[], fx: ShareFx) {
+  P.g.fillStyle = `rgb(${base.join(",")})`; P.g.fillRect(0, 0, W, H); ditherField(P, W, H, base, glows, fx); P.ops.forEach((f: () => void) => f());
 }
+// The fields' grain and strength (a scales every glow): fine and light, so the card and the words lead
+const FX_CARD = { pitch: 6, dot: 3, ink: 0.85, ramp: 64, a: 0.75 }, FX_POSTER = { pitch: 6, dot: 3, ink: 0.8, ramp: 64, a: 0.8 };
 // The card on the last frame's riso paper, 4:5
 function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
   const W = 1080, H = 1350, X = 80; const [cv, P] = painter(W, H); const ink = "26,26,31";
@@ -844,7 +1053,7 @@ function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
   const cw = 620; drawCard(P, img, (W - cw) / 2, 170, cw, true);
   put(P, "Make your own Builder Wrapped", X, 1176, PSANS(300, 52), 52, INK.riso);
   put(P, REPO_SHOW, X, 1240, PMONO(28), 28, `rgba(${ink},0.88)`);
-  finish(P, W, H, "rgb(244,239,230)", [{ c: [242, 92, 42], x: W * 0.08, y: H * 0.32, r: 560, a: 0.95 }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.78, r: 540, a: 0.9 }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.06, r: 400, a: 0.85 }], 12, 8);
+  finish(P, W, H, [244, 239, 230], [{ c: [242, 92, 42], x: W * 0.08, y: H * 0.32, r: 560, a: 0.95 * FX_CARD.a }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.78, r: 540, a: 0.9 * FX_CARD.a }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.06, r: 400, a: 0.85 * FX_CARD.a }], FX_CARD);
   return cv;
 }
 // Six of the story's numbers for the one-page Wrapped, the most telling first
@@ -891,7 +1100,7 @@ function paintPoster(img: HTMLImageElement): HTMLCanvasElement {
   // the link, so the page carries it wherever it goes
   put(P, "MAKE YOUR OWN", X, H - 128, PMONO(24), 24, INK.accentSm, { ls: 0.08 });
   put(P, REPO_SHOW, X, H - 82, PMONO(28), 28, INK.paper);
-  finish(P, W, H, "rgb(14,12,16)", [{ c: [255, 107, 61], x: W * 1.02, y: H * 0.34, r: 600, a: 0.8 }, { c: [255, 181, 71], x: W * 0.02, y: H * 0.98, r: 520, a: 0.6 }, { c: [95, 225, 217], x: -W * 0.04, y: H * 0.02, r: 420, a: 0.5 }], 12, 8);
+  finish(P, W, H, [14, 12, 16], [{ c: [255, 107, 61], x: W * 1.02, y: H * 0.34, r: 600, a: 0.8 * FX_POSTER.a }, { c: [255, 181, 71], x: W * 0.02, y: H * 0.98, r: 520, a: 0.6 * FX_POSTER.a }, { c: [95, 225, 217], x: -W * 0.04, y: H * 0.02, r: 420, a: 0.5 * FX_POSTER.a }], FX_POSTER);
   return cv;
 }
 // Both images, painted once the card is: ready before Share is tapped, since a share sheet must open within the tap.
@@ -955,7 +1164,7 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
       <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div id="bw-share-title" style={{ ...TS.lead, color: INK.riso }}>{`${verb} your Wrapped`}</div>
-          <div style={{ ...TS.note, textWrap: "balance", marginTop: 4, color: "rgba(26,26,31,0.72)" }}>{share ? "Pick one, then where it goes. It carries the link to make your own." : "Each image carries the link to make your own."}</div>
+          <div style={{ ...SHEET_SUB, textWrap: "balance", marginTop: 4 }}>{share ? <><span style={{ display: "block" }}>Pick one, then where it goes.</span><span style={{ display: "block" }}>It carries the link to make your own.</span></> : "Each image carries the link to make your own."}</div>
         </div>
         <IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginTop: -4, marginRight: -8 }} />
       </div>
@@ -967,14 +1176,16 @@ function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: 
     </div>
   </div>;
 }
-// One choice: the image that goes out, standing on a dotted canvas with its shape named like a frame, then its name and the action
+// The sheet's quiet second lines (what to do, under the title; what each image is, under its name): a step under the names
+const SHEET_SUB: CSSProperties = { fontFamily: F_SANS, fontWeight: 400, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.72)" };
+// One choice: the image that goes out, standing on a faint dotted canvas with its shape named like a frame, then its name and the action
 function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: string; title: string; sub: string; label: string; on: (img: ShareImg) => void; picked?: boolean }) {
   const [hover, setHover] = useState(false); const [press, setPress] = useState(false);
   const ih = p.ph - 50, iw = Math.round((ih * p.ratio[0]) / p.ratio[1]); const lit = hover && !!p.img; const radio = p.picked !== undefined, on = !!p.picked;
   return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} aria-busy={!p.img} role={radio ? "radio" : undefined} aria-checked={radio ? on : undefined} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
     onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
     style={{ all: "unset", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column", padding: 8, borderRadius: 20, cursor: p.img ? "pointer" : "progress", background: `rgba(26,26,31,${on ? 0.11 : lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${on ? 0.16 : lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` }}>
-    <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.13) 1px, transparent 1.3px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
+    <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.07) 0.8px, transparent 1.1px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
       <span style={{ display: "flex", flexDirection: "column", gap: 6, width: iw, transform: lit ? "translateY(-3px)" : "none", transition: `transform 220ms ${EASE}` }}>
         <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 14, color: `rgba(26,26,31,${lit ? 1 : 0.68})`, transition: "color 160ms" }}>
           <span style={{ ...TS.tick, color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span>{radio ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{on ? <Icon d="check" size={12} /> : null}</span> : <Icon d={p.icon} size={14} />}
@@ -985,7 +1196,7 @@ function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: stri
     </span>
     <span style={{ display: "flex", flexDirection: "column", padding: "12px 4px 4px" }}>
       <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", color: INK.riso }}>{p.title}</span>
-      <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.72)" }}>{p.sub}</span>
+      <span style={SHEET_SUB}>{p.sub}</span>
     </span>
   </button>;
 }
@@ -1028,7 +1239,7 @@ function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; on
     <div ref={box} style={{ position: "relative", transformOrigin: from.o, transform: fly ? from.t : "none", opacity: ph === 0 || (p.reduced && !open) ? 0 : 1, transition: ph >= 2 ? `transform ${ph === 3 ? 360 : 520}ms ${EASE}, opacity 200ms linear` : "none" }}>
       <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" />
     </div>
-    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{`${p.card.views.length > 2 ? "Tilt for three views" : "Tilt for two views"} · tap to flip`}</div>
+    <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{cardViews(p.card) > 1 ? "Tilt for two views · tap to flip" : "Tap to flip"}</div>
     <button ref={closeBtn} aria-label="Close" onClick={shut} style={{ all: "unset", position: "absolute", top: 20, right: 20, width: 48, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.paper, background: "rgba(244,237,228,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.28)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}><Icon d="close" size={18} /></button>
   </div>;
 }
@@ -1068,6 +1279,7 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 7, name: "You and agents", dur: 6000, render: (c: FrameCtx) => <FrameAgents {...c} /> },
   { scene: 7, name: "Your AI tools", dur: 6000, when: D.aiTools.length > 0, render: (c: FrameCtx) => <FrameTools {...c} /> },
   { scene: 8, name: "Builder type", dur: 6500, render: (c: FrameCtx) => <FrameArchetype {...c} /> },
+  { scene: 9, name: "Your year ring", dur: 10500, when: RING_ON, render: (c: FrameCtx) => <FrameRing {...c} /> },
   { scene: 9, name: "Card", dur: 0, render: (c: FrameCtx) => <FrameCard {...c} /> },
 ];
 const FRAMES: FrameDef[] = ALL_FRAMES.filter((f: FrameOpt) => f.when !== false);
@@ -1091,6 +1303,8 @@ function FmtIcon(p: { f: Fmt; c: string }) {
   return <svg width={14} height={14} viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke={p.c} strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round">
     {p.f === "vertical" ? <rect x={4} y={1.5} width={6} height={11} rx={1.5} /> : p.f === "square" ? <rect x={2} y={2} width={10} height={10} rx={1.5} /> : <path d="M1.5 4.5v-3h3M9.5 1.5h3v3M12.5 9.5v3h-3M4.5 12.5h-3v-3" />}</svg>;
 }
+// a touch screen keeps the top-right controls at their size when a view shrinks the stage (Square on a phone is half size)
+const TOUCH = (() => { try { return window.matchMedia("(pointer: coarse)").matches; } catch (e) { return false; } })();
 function BuilderWrappedStory(props: ProtoProps) {
   useFonts(); const reduced = useReduced();
   const [idx, setIdx] = useState(props.startFrame || 0); const [nonce, setNonce] = useState(0);
@@ -1170,8 +1384,8 @@ function BuilderWrappedStory(props: ProtoProps) {
     hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
     burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
-  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); }, expand: (r: DOMRect) => setFocus(r), focused: lifted };
-  const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length];
+  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); }, expand: (r: DOMRect) => setFocus(r), focused: lifted, hold: () => { if (!userPausedRef.current) toggle(); } };
+  const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length], ui = TOUCH && scale < 0.95 ? Math.min(2, 1 / scale) : 1;
   return <div ref={outer} style={FMT.fill ? { position: "fixed", inset: 0, overflow: "hidden" } : { width: "100%", display: "flex", justifyContent: "center" }}>
     <div style={{ width: FMT.w * scale, height: FMT.h * scale, position: "relative" }}>
       <div ref={stage} role="region" aria-hidden={focus ? true : undefined} aria-label={`Builder Wrapped story, ${SCENE_NAME[f.scene]}: ${f.name}`} onPointerDown={onDown} onPointerUp={onUp}
@@ -1186,9 +1400,9 @@ function BuilderWrappedStory(props: ProtoProps) {
         </div>
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
-          <span style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button data-interactive="1" aria-label={`Format: ${FMT_NAME[fmt]}. Switch to ${FMT_NAME[nextFmt]}`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); }}
-              style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={fmt} c={col(light, 0.92)} /></button>
+          <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%" }}>
+            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); fullScreen(nextFmt === "full"); setFmt(nextFmt); }}
+              style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={nextFmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>
               <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">{userPaused ? <path d="M3 1.5 L10.5 6 L3 10.5 Z" fill={col(light, 0.92)} /> : <><rect x={2} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /><rect x={7} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /></>}</svg>
