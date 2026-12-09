@@ -61,4 +61,4 @@ To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill"
 
 ## Licence
 
-The code is MIT ([LICENSE](LICENSE)). The fonts the page embeds are under the SIL Open Font License ([skill/viewer/FONTS.md](skill/viewer/FONTS.md)). The card art in `skill/viewer/art/`, the archetypes' tarot scenes, isn't covered by the MIT licence: it's © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way the tool does, in your own Builder Wrapped and the images you save and share.
+The code is MIT ([LICENSE](LICENSE)). The fonts the page embeds are under the SIL Open Font License ([skill/viewer/FONTS.md](skill/viewer/FONTS.md)). The card art in `skill/viewer/art/`, the archetypes' halftone illustrations, isn't covered by the MIT licence: it's © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way the tool does, in your own Builder Wrapped and the images you save and share.

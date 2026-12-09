@@ -1,6 +1,6 @@
 # Card art
 
-The card front's art: one halftone illustration per archetype, printed on the card's paper (the file names keep `tarot-`, the card front's name in the code) (`tarot-<archetype>.webp`), shown in the card's window. The card's second view, the woven ring, is drawn from each person's data, so it isn't here.
+The card front's art: one halftone illustration per archetype (`tarot-<archetype>.webp`), printed on the card's paper in the card's window. The file names keep `tarot-`, the card front's name in the code. The card's second view, the woven ring, is drawn from each person's data, so it isn't here.
 
 The artwork in this folder is not covered by the repository's MIT licence. It is © 2026 Ayush Choudhary, all rights reserved, except that you may use it the way Builder Wrapped does: in your own Builder Wrapped, and in the images you save and share from it.
 
