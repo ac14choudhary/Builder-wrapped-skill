@@ -22,15 +22,21 @@ export function gitBin() {
   return GIT;
 }
 
+// Two settings in a repo's own .git/config run a program when git only reads the repo: core.fsmonitor (on any index
+// read, such as ls-files) and log.showSignature (git log runs gpg.program for each signed commit). A project downloaded
+// with its .git folder could plant either, so every git call turns both off. Settings given on the command line beat
+// the repo's own, and neither changes anything the scan reads.
+const GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "log.showSignature=false"];
+
 /** Run a command; return stdout, or "" when it fails or is missing. */
 export function run(cmd, args, opts = {}) {
-  if (cmd === "git") { cmd = gitBin(); if (!cmd) return ""; }
+  if (cmd === "git") { cmd = gitBin(); if (!cmd) return ""; args = [...GIT_SAFE, ...args]; }
   const r = spawnSync(cmd, args, { encoding: "utf8", maxBuffer: 1 << 29, ...opts });
   if (r.error || (r.status !== 0 && !opts.allowFail)) return "";
   return r.stdout || "";
 }
 export function ok(cmd, args) {
-  if (cmd === "git") { cmd = gitBin(); if (!cmd) return false; }
+  if (cmd === "git") { cmd = gitBin(); if (!cmd) return false; args = [...GIT_SAFE, ...args]; }
   const r = spawnSync(cmd, args, { encoding: "utf8", stdio: "ignore" });
   return !r.error && r.status === 0;
 }

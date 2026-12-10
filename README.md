@@ -1,6 +1,6 @@
 # Builder Wrapped
 
-Your year of building as a short story and a card to keep. It's made on your own computer from what's already there: your git history, your project files and the logs your AI coding tools keep. Nothing is uploaded. There's no account and no server; you get a page that opens from disk.
+Your year of building as a short story and a card to keep. It's made on your own computer from what's already there: your git history, your project files and the logs your AI coding tools keep. The script uploads nothing: your coding agent reads a short summary (repo names, commit subjects and counts) to write the words. There's no account and no server; you get a page that opens from disk.
 
 ![Four frames of a Builder Wrapped: press and hold to start, the hours you build, the AI tools you used, and your card](skill/media/story.jpg)
 
@@ -40,7 +40,7 @@ git clone https://github.com/ac14choudhary/Builder-wrapped-skill
 node Builder-wrapped-skill/skill/bin/builder-wrapped.mjs
 ```
 
-You need Node 18 or newer, and there's nothing to install. Add `--github off` to stay fully offline, `--roots ~/code` to look only in some folders, `--year 2026` for a calendar year, and `--help` for the rest.
+You need Node 18 or newer, and there's nothing to install. Add `--github off` to stay fully offline, `--roots ~/code` to look only in some folders, `--year 2026` for a calendar year, `--exclude a-repo` to leave a repo out, and `--help` for the rest.
 
 To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill" ~/.claude/skills/builder-wrapped`, then ask for your Builder Wrapped in any session.
 

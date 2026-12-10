@@ -29,6 +29,7 @@ Options
   --login <username>     your GitHub username, if your repos don't show it
   --name <first name>    the name the story greets
   --hide-names           replace repo names with Project A, B, C…
+  --exclude a,b          leave out repos that aren't yours, by name
   --out <dir>            where to write (default: ${path.join(SKILL, "out")})
   --anywhere             scan even on a cloud machine with nothing of yours on it
   --no-open              don't open the page when it's done
@@ -79,7 +80,7 @@ function handoff(w) {
   const ways = w.marker && LOCAL_WAYS[w.marker.harness] ? [LOCAL_WAYS[w.marker.harness]] : ["claude", "codex", "cursor", "copilot"].map((k) => LOCAL_WAYS[k]);
   return [
     `Builder Wrapped is made from what's on your own computer: your git repos and the logs your AI coding tools keep there. This ${what}, with ${repoCount(w.checkouts)} and no AI-tool history, so a Wrapped made here would be empty or wrong. Nothing has been read.`,
-    "Run it on your computer instead. It takes a few minutes, and nothing is uploaded:",
+    "Run it on your computer instead. It takes a few minutes, and the script uploads nothing:",
     ...ways.map((x) => `  - ${x}`),
     "Then paste the same prompt there:",
     `  ${PROMPT}`,
@@ -97,7 +98,7 @@ function plan(w, win) {
     flags.github === "off" ? "- GitHub: skipped, so the story counts commits." : `- GitHub, the only network requests: ${ghUser ? `exact counts from the GitHub CLI, signed in as ${ghUser}: contributions, pull requests, reviews and issues, private ones included` : `your public profile, no sign-in: the contribution calendar plus public pull requests, reviews and issues${known ? ` for ${known}` : " (your username comes from your repos)"}`}. If the network is blocked here, it's skipped and the story counts commits.`,
     `- Year: ${flags.year ? String(flags.year) : `the last 12 months, ${longDate(win.from)} to ${longDate(win.to)}`}.`,
     "- Names: repo names show as they are, and your top repo goes on the card. If any are private or client work, say \"hide names\" and they become Project A, B, C.",
-    "- Then I write the story's words from your own commit subjects (six lyrics, the tour's titles, the card's line), open it in your browser and list those words for you to review. Nothing is uploaded.",
+    "- Then I write the story's words from your own commit subjects (six lyrics, the tour's titles, the card's line), open it in your browser and list those words for you to review. The script uploads nothing; I read a short summary (repo names, commit subjects, counts) to write the words.",
     "Say go, or tell me what to change: other folders, skip GitHub, a calendar year, hide names, or sign in to GitHub for exact counts.",
   ];
 }
@@ -120,8 +121,8 @@ function preflight() {
   else if (w.marker) say(`This is ${w.marker.name}, but their work is on it, so treat it like their own computer.`);
   say("Show the person this plan in one message, in your own words, and wait for their go. Ask nothing else:");
   for (const l of plan(w, win)) say(`  ${l}`);
-  say("When they say go: node bin/builder-wrapped.mjs --no-open --no-render" + (flags.roots ? ` --roots ${flags.roots}` : "") + (flags.year ? ` --year ${flags.year}` : "") + (flags.anywhere ? " --anywhere" : ""));
-  say("Their changes, as options: other folders --roots ~/code,~/work · skip GitHub --github off · a calendar year --year 2026 · hide names --hide-names · their username --login <name> · sign in: see SKILL.md.");
+  say("When they say go: node bin/builder-wrapped.mjs --no-open --no-render" + (flags.roots ? ` --roots ${flags.roots}` : "") + (flags.year ? ` --year ${flags.year}` : "") + (flags.exclude ? ` --exclude ${flags.exclude}` : "") + (flags.anywhere ? " --anywhere" : ""));
+  say("Their changes, as options: other folders --roots ~/code,~/work · skip GitHub --github off · a calendar year --year 2026 · hide names --hide-names · their username --login <name> · leave out a repo --exclude <name> · sign in: see SKILL.md.");
 }
 
 // ---------- the page: the viewer plus one data file, so it opens straight from disk
@@ -140,8 +141,11 @@ function render() {
   }
   // the archetype's art, by its role, so a wrapped.json from before the tarot fronts gets them too without a rescan
   if (ART[w.card.id]) w.card.art = ART[w.card.id];
+  // Only plain file names inside viewer/art: wrapped.json is a file anyone could hand over, and a name like ../../x
+  // would put any file this account can read into the page.
+  const artFile = (a) => (typeof a === "string" && /^\w[\w.-]*\.(webp|png|jpe?g)$/i.test(a) ? path.join(SKILL, "viewer", "art", a) : null);
   const art = {}, MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
-  for (const a of w.card.art) { const p = path.join(SKILL, "viewer/art", a); if (exists(p)) art[a] = `data:${MIME[path.extname(a).toLowerCase()] || "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}`; }
+  for (const a of w.card.art || []) { const p = artFile(a); if (p && exists(p)) art[a] = `data:${MIME[path.extname(a).toLowerCase()] || "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}`; }
   fs.writeFileSync(path.join(OUT, "wrapped-data.js"), `window.__BW__ = ${JSON.stringify({ story: w.story, card: w.card, art })};\n`);
   for (const f of ["index.html", "app.js"]) fs.copyFileSync(path.join(SKILL, "viewer/dist", f), path.join(OUT, f));
   const page = path.join(OUT, "index.html");
@@ -169,10 +173,13 @@ async function scan() {
   // Their GitHub login from what's already here: --login, the GitHub CLI's account, a noreply commit address, then the
   // owners of their repos. Only a person has a contribution calendar, so an organization hands over to the next one.
   const hint = flags.login ? String(flags.login) : ghAccount() || loginFromEmail();
-  const git = scanGit({ roots, dirs, ...win, login: hint });
+  const git = scanGit({ roots, dirs, ...win, login: hint, exclude: flags.exclude ? String(flags.exclude).split(",") : [] });
   // Say why a story would come out thin, so the agent can pass it on: git that won't run, or commits under another email
   if (dirs.length && !gitBin()) say(`Note: found ${dirs.length} git checkout${dirs.length === 1 ? "" : "s"}, but git doesn't run on this computer, so none of their commits can be read. ${process.platform === "darwin" ? "Install Apple's command line tools (xcode-select --install)" : "Install Git from git-scm.com"}, then run this again.`);
   else if (dirs.length && git.mine.length < 8 && git.others >= 20) say(`Note: only ${git.mine.length} of the commits here are under your git name or email, and ${git.others} are under others. If some of those are yours, pass --login <your GitHub username> or set git config --global user.email to the address you commit with, then run this again.`);
+  // Repos counted only through an address set in that repo's own config, or their git name under another address:
+  // still counted, and named here, so a project that isn't theirs can be left out.
+  if (git.weak.length) { const n = git.weak.map((x) => x.repo); say(`Note: ${and(n.slice(0, 6))}${n.length > 6 ? ` and ${n.length - 6} more` : ""} count${n.length === 1 ? "s" : ""} as yours through ${n.length === 1 ? "its" : "their"} own git email or your git name, not your main address. If any isn't yours, scan again with --exclude <name>.`); }
   const logins = [...new Set([hint, ...guessLogins(git.repos)].filter(Boolean))];
   let login = logins[0] || null;
   const ai = scanAI(win);

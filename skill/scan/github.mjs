@@ -4,10 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { run, ok, log, local } from "./util.mjs";
 
 const UA = { "User-Agent": "builder-wrapped" };
-export const STATE_FILE = path.join(os.tmpdir(), "builder-wrapped-github-device.json");
+// The device code waits here between github-login and the scan: in the skill's own out/ folder (ignored by git, and
+// writable wherever the agent runs), not the system temp folder, which every account on a Linux machine shares.
+const OUT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "out");
+export const STATE_FILE = path.join(OUT_DIR, ".github-device.json");
 
 // ---------- public calendar (no sign-in): github.com/users/<login>/contributions
 export function parseCalendar(html) {
@@ -92,16 +96,19 @@ async function viaGraphQL(q, win) {
 
 // ---------- device flow: the person approves a code on github.com, in their own browser
 export function openUrl(url) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
-  try { spawn(cmd, args, { stdio: "ignore", detached: true }).unref(); } catch { /* print only */ }
+  // Windows: explorer.exe opens a link, or a file in its default app. cmd /c start read & ^ | in a folder's name as
+  // commands.
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer.exe" : "xdg-open";
+  try { spawn(cmd, [url], { stdio: "ignore", detached: true }).unref(); } catch { /* print only */ }
 }
 export async function deviceStart(clientId, { open = true } = {}) {
   const r = await get("https://github.com/login/device/code", { method: "POST", headers: { Accept: "application/json", "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: clientId, scope: "read:user" }) });
   const j = await r.json();
   if (!j.device_code) throw new Error(j.error_description || j.error || "GitHub did not return a code");
-  fs.writeFileSync(STATE_FILE, JSON.stringify({ client_id: clientId, device_code: j.device_code, interval: j.interval || 5, expires: Date.now() + j.expires_in * 1000 }), { mode: 0o600 });
-  if (open) openUrl(j.verification_uri);
+  fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.rmSync(STATE_FILE, { force: true }); // a leftover file, or a link put there: replaced, never written through
+  fs.writeFileSync(STATE_FILE, JSON.stringify({ client_id: clientId, device_code: j.device_code, interval: j.interval || 5, expires: Date.now() + j.expires_in * 1000 }), { mode: 0o600, flag: "wx" });
+  if (open && /^https:\/\/github\.com\//.test(String(j.verification_uri))) openUrl(j.verification_uri);
   return { code: j.user_code, url: j.verification_uri, minutes: Math.round(j.expires_in / 60) };
 }
 /** Waits up to maxWaitMs for the person to approve. Returns a token, or null while still waiting. */

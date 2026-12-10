@@ -92,23 +92,35 @@ function surfacesOf(dir) {
  * Read every commit in the window from every repo, keeping only metadata.
  * Returns { repos, mine: [...commits by the person], agentCommits, others, identity }.
  */
-export function scanGit({ roots, dirs: found, from, to, login }) {
-  const dirs = found || findRepos(roots);
-  log(`  git: ${dirs.length} checkouts found`);
+export function scanGit({ roots, dirs: found, from, to, login, exclude = [] }) {
+  const all = found || findRepos(roots);
+  // --exclude: repos the person says aren't theirs, by the name the story shows or by the folder's name
+  const ex = new Set(exclude.map((x) => String(x).trim().toLowerCase()).filter(Boolean));
+  const remotes = new Map(all.map((d) => [d, remoteOf(d)]));
+  const dirs = ex.size ? all.filter((d) => !ex.has(remotes.get(d).name.toLowerCase()) && !ex.has(path.basename(d).toLowerCase())) : all;
+  log(`  git: ${all.length} checkouts found${all.length > dirs.length ? `, ${all.length - dirs.length} left out` : ""}`);
   const gName = run("git", ["config", "--global", "user.name"]).trim();
-  const emails = new Set([run("git", ["config", "--global", "user.email"]).trim().toLowerCase()].filter(Boolean));
+  const gEmail = run("git", ["config", "--global", "user.email"]).trim().toLowerCase();
+  const emails = new Set([gEmail].filter(Boolean));
   for (const d of dirs) { const e = run("git", ["-C", d, "config", "user.email"]).trim().toLowerCase(); if (e) emails.add(e); }
-  const isMe = (name, email) => {
+  const noreply = login ? new RegExp(`^(\\d+\\+)?${login}@users\\.noreply\\.github\\.com$`, "i") : null;
+  // How a commit counts as theirs: "id", their global address or their GitHub noreply one; or the weaker "own", an
+  // address set in some repo's own config, and "name", their git name under another address. The weak ones still
+  // count, so nobody loses commits, but the scan names the repos that rely on them: a project downloaded with its own
+  // .git/config could otherwise pass its commits off as theirs.
+  const how = (name, email) => {
     const e = email.toLowerCase();
-    if (emails.has(e)) return true;
-    if (login && new RegExp(`^(\\d+\\+)?${login}@users\\.noreply\\.github\\.com$`, "i").test(e)) return true;
-    return !!gName && name === gName;
+    if ((gEmail && e === gEmail) || (noreply && noreply.test(e))) return "id";
+    if (emails.has(e)) return "own";
+    return gName && name === gName ? "name" : null;
   };
+  const isMe = (name, email) => !!how(name, email);
   const seen = new Set(); const mine = []; const repos = {};
   let agentCommits = {}, others = 0;
   const until = new Date(Date.parse(`${to}T23:59:59`) + 1000).toISOString();
+  const weak = {};
   for (const dir of dirs) {
-    const remote = remoteOf(dir);
+    const remote = remotes.get(dir);
     const out = run("git", ["-C", dir, "log", "--all", `--since=${from}T00:00:00`, `--until=${until}`,
       "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%s%x1f%(trailers:key=Co-authored-by,valueonly,separator=%x1d)%x1f", "--name-only"]);
     if (!out) continue;
@@ -121,7 +133,8 @@ export function scanGit({ roots, dirs: found, from, to, login }) {
       const ms = Date.parse(ai);
       const day = local(ms).date;
       if (day < from || day > to) continue;
-      if (!isMe(an, ae)) {
+      const k = how(an, ae);
+      if (!k) {
         const a = agentOf(`${an} ${ae}`);
         if (a) agentCommits[a] = (agentCommits[a] || 0) + 1; else others++;
         continue;
@@ -130,6 +143,7 @@ export function scanGit({ roots, dirs: found, from, to, login }) {
       const coauthors = [...new Set(trailers.split("\x1d").map((t) => agentOf(t)).filter(Boolean))];
       mine.push({ sha, repo: remote.name, ms, ...local(ms), merge: parents.trim().split(/\s+/).length > 1, subject, coauthors, lang: langOf(files) });
       mineHere++;
+      if (k !== "id") { const w = weak[remote.name] || (weak[remote.name] = { own: 0, name: 0 }); w[k]++; }
     }
     if (mineHere) {
       const r = repos[remote.name] || (repos[remote.name] = { name: remote.name, owner: remote.owner, github: remote.github, dirs: [], commits: 0 });
@@ -154,7 +168,7 @@ export function scanGit({ roots, dirs: found, from, to, login }) {
     r.started = roots.length ? local(roots[0]).date : null;
     r.isNew = !!r.started && r.started >= from && r.started <= to;
   }
-  return { repos, mine: mine.sort((a, b) => a.ms - b.ms), agentCommits, others, history, identity: { name: gName, emails: emails.size }, checkouts: dirs.length };
+  return { repos, mine: mine.sort((a, b) => a.ms - b.ms), agentCommits, others, history, identity: { name: gName, emails: emails.size }, checkouts: dirs.length, weak: Object.entries(weak).map(([repo, w]) => ({ repo, ...w })) };
 }
 
 /** The GitHub logins the person's repos point at, most commits first: candidates for their public contribution calendar. */
