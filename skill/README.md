@@ -11,7 +11,6 @@ Your year of building as a short story and a card to keep. It's made on your own
 - **Your year as a story** of about two dozen frames: your year in numbers, the projects that carried it, when you build, the languages and AI tools you build with, and the kind of builder it all adds up to.
 - **A card** for your builder type: its halftone illustration on the front, which turns to show a woven ring of your year, and your stats on the back.
 - **Images to share.** Save or share the card's front or its back, each a 4:5 picture with the link to make your own.
-- **A video of your story.** In Chrome, Edge or another Chromium browser on a computer, Save and Share can also record the whole story as an MP4 of about three minutes. The browser asks to share the tab first (that's how a page records itself), the recording holds the story and nothing else on your screen, and the file is made and kept on your computer until you share it.
 
 It fills the browser window on a laptop and plays as a vertical story on a phone, and the button at the top right switches between vertical, square and wide. It works with a keyboard, a screen reader and reduced motion.
 
@@ -59,7 +58,6 @@ To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill"
 - It sees one computer. Repos you never cloned here are missing unless you sign in to GitHub; the scan lists them so you can clone them and run again.
 - AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`, and the scan tells you when that applies.
 - Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs, but their commits still count.
-- The video records as the story plays, so it takes as long as the story; keep the tab open until it ends. It shows the whole story, repo names included, so hide names first if some are private.
 
 ## Licence
 
