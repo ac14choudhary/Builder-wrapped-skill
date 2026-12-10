@@ -8,7 +8,7 @@ Your year of building as a short story and a card to keep. It's made on your own
 
 ## What you'll see
 
-- **Your year as a story** of about two dozen frames: your year in numbers, the projects that carried it, when you build, the languages and AI tools you build with, and the kind of builder it all adds up to.
+- **Your year as a story** of about two dozen frames: your year in numbers, the projects that carried it, when you build, the languages and AI tools you build with, a close look at your agents' last 30 days, and the kind of builder it all adds up to.
 - **A card** for your builder type: its halftone illustration on the front, which turns to show a woven ring of your year, and your stats on the back.
 - **Images to share.** Save or share the card's front or its back, each a 4:5 picture with the link to make your own.
 
@@ -50,14 +50,16 @@ To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill"
 |---|---|---|
 | Git repos under your home folder | commit dates, repo names, commit subjects, which file types changed, co-author lines | code, diffs, other people's emails |
 | Project files | `package.json`, Xcode projects and manifests, to see where things run (web, iOS, Mac, Expo, extensions) | anything else in them |
-| Claude Code, Codex, Cursor, Copilot, Gemini CLI | when you used them: timestamps, session counts, folder and model names | prompts, replies, file contents |
+| Claude Code, Codex, Cursor, Copilot, Gemini CLI | when you used them: timestamps, session counts, folder and model names; for the last 30 days, the names of the tools they called and their token counts | prompts, replies, commands, file contents |
 | GitHub, after your go | your contribution calendar and public pull requests, reviews and issues, or exact counts if you're signed in to the GitHub CLI | your code; a sign-in asks only for `read:user` |
 
 ## Good to know
 
 - It sees one computer. Repos you never cloned here are missing unless you sign in to GitHub; the scan lists them so you can clone them and run again.
+- Your GitHub account is the one this computer names: the GitHub CLI's, Git Credential Manager's (2.2 or later), the username git uses for github.com, or a noreply commit address. If it names none, or more than one, you're asked for your username. It never guesses from the repos you've cloned.
 - AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`, and the scan tells you when that applies.
-- Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) leave no local logs, but their commits still count.
+- The Last 30 days chapter (what your agents did, the models they ran on, the tokens they read) covers the same 30 days for every agent, because that's as far back as Claude Code keeps its detailed logs by default.
+- Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) keep most of their logs on their own servers. What they leave on your computer still counts, and so do their commits.
 
 ## Licence
 

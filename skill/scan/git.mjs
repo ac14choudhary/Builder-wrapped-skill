@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { HOME, run, exists, local, log } from "./util.mjs";
 
+const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+
 const SKIP = new Set(["node_modules", "Pods", "DerivedData", "vendor", ".git", "dist", "build", ".next", ".turbo", ".cache", "target", "venv", ".venv", "__pycache__"]);
 const SKIP_PATHS = new Set([path.join(HOME, "Library"), path.join(HOME, ".Trash"), path.join(HOME, "AppData")]);
 
@@ -124,7 +126,7 @@ export function scanGit({ roots, dirs: found, from, to, login, exclude = [] }) {
     const out = run("git", ["-C", dir, "log", "--all", `--since=${from}T00:00:00`, `--until=${until}`,
       "--format=%x1e%H%x1f%an%x1f%ae%x1f%aI%x1f%P%x1f%s%x1f%(trailers:key=Co-authored-by,valueonly,separator=%x1d)%x1f", "--name-only"]);
     if (!out) continue;
-    let mineHere = 0;
+    let mineHere = 0, othersHere = 0, agentsHere = 0;
     for (const rec of out.split("\x1e")) {
       const f = rec.split("\x1f");
       if (f.length < 8 || seen.has(f[0])) continue;
@@ -136,7 +138,7 @@ export function scanGit({ roots, dirs: found, from, to, login, exclude = [] }) {
       const k = how(an, ae);
       if (!k) {
         const a = agentOf(`${an} ${ae}`);
-        if (a) agentCommits[a] = (agentCommits[a] || 0) + 1; else others++;
+        if (a) { agentCommits[a] = (agentCommits[a] || 0) + 1; agentsHere++; } else { others++; othersHere++; }
         continue;
       }
       const files = rest.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 400);
@@ -146,8 +148,10 @@ export function scanGit({ roots, dirs: found, from, to, login, exclude = [] }) {
       if (k !== "id") { const w = weak[remote.name] || (weak[remote.name] = { own: 0, name: 0 }); w[k]++; }
     }
     if (mineHere) {
-      const r = repos[remote.name] || (repos[remote.name] = { name: remote.name, owner: remote.owner, github: remote.github, dirs: [], commits: 0 });
-      r.dirs.push(dir); r.commits += mineHere;
+      const r = repos[remote.name] || (repos[remote.name] = { name: remote.name, owner: remote.owner, github: remote.github, dirs: [], commits: 0, others: 0, agents: 0, pushed: 0 });
+      r.dirs.push(dir); r.commits += mineHere; r.others += othersHere; r.agents += agentsHere;
+      // how many of them are on the remote's branches: pushed there, so the repo is one they can write to, not a copy
+      if (remote.github) { const up = new Set(run("git", ["-C", dir, "log", "--remotes", `--since=${from}T00:00:00`, "--format=%H"]).split("\n")); r.pushed += mine.slice(-mineHere).filter((c) => up.has(c.sha)).length; }
     }
   }
   // every year, lightly: dates only, to say how this year compares with the ones before
@@ -171,13 +175,18 @@ export function scanGit({ roots, dirs: found, from, to, login, exclude = [] }) {
   return { repos, mine: mine.sort((a, b) => a.ms - b.ms), agentCommits, others, history, identity: { name: gName, emails: emails.size }, checkouts: dirs.length, weak: Object.entries(weak).map(([repo, w]) => ({ repo, ...w })) };
 }
 
-/** The GitHub logins the person's repos point at, most commits first: candidates for their public contribution calendar. */
-export function guessLogins(repos) {
-  const owners = {};
-  for (const r of Object.values(repos)) if (r.github && r.owner) owners[r.owner] = (owners[r.owner] || 0) + r.commits;
-  return Object.entries(owners).sort((a, b) => b[1] - a[1]).map(([o]) => o);
+/** The git checkout a folder sits in, if any, and its GitHub owner. */
+export function checkoutOf(dir) {
+  const top = run("git", ["-C", dir, "rev-parse", "--show-toplevel"]).trim();
+  return top ? { dir: real(top), owner: remoteOf(top).owner } : null;
 }
-export const guessLogin = (repos) => guessLogins(repos)[0] || null;
+/** Whether the person (their global git address, else name) has pushed a commit to a repo here that `owner` owns. */
+export function pushedUnder(owner, dirs, skip = []) {
+  const who = run("git", ["config", "--global", "user.email"]).trim() || run("git", ["config", "--global", "user.name"]).trim();
+  const o = String(owner).toLowerCase();
+  return !!who && dirs.some((d) => !skip.includes(real(d)) && String(remoteOf(d).owner || "").toLowerCase() === o
+    && !!run("git", ["-C", d, "log", "--remotes", "-1", "-F", `--author=${who}`, "--format=%H"]).trim());
+}
 /** The login in a GitHub noreply address (12345+name@users.noreply.github.com), if git commits with one. */
 export function loginFromEmail() {
   const m = /^(?:\d+\+)?([a-z\d](?:[a-z\d-]*[a-z\d])?)@users\.noreply\.github\.com$/i.exec(run("git", ["config", "--global", "user.email"]).trim());

@@ -132,6 +132,26 @@ export const ghReady = () => ok("gh", ["auth", "status"]);
 /** The account the GitHub CLI is set up for, read from its config (no token, no network). */
 export const ghUser = () => run("gh", ["config", "get", "-h", "github.com", "user"]).trim() || null;
 
+// ---------- whose account: only names this computer already holds, never a token
+// A GitHub username: letters, digits and single hyphens inside, up to 39 characters. A few names stand in for a token
+// rather than a person (the old Git Credential Manager for Windows stored "PersonalAccessToken"), so they never count.
+const LOGIN = /^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i;
+const STAND_IN = /^(personalaccesstoken|x-access-token|x-oauth-basic|oauth2?|token|git)$/i;
+export const isLogin = (s) => LOGIN.test(String(s || "")) && !STAND_IN.test(String(s));
+/** The GitHub.com accounts Git Credential Manager remembers. `git credential-manager github list` (GCM 2.2 and later)
+ *  prints their names, one a line, and never a token. It runs from the temp folder, so no repo's own config is read,
+ *  with GCM's prompts off and five seconds to answer (it takes well under one). Empty when GCM isn't installed. */
+export function gcmAccounts() {
+  const out = run("git", ["credential-manager", "github", "list"], { cwd: os.tmpdir(), timeout: 5000, env: { ...process.env, GCM_INTERACTIVE: "never", GIT_TERMINAL_PROMPT: "0" } });
+  return [...new Set(out.split(/\r?\n/).map((s) => s.trim()).filter(isLogin))];
+}
+/** The username git is set to use for github.com: credential.https://github.com.username, the setting Git Credential
+ *  Manager's docs give for picking an account (or per organization: credential.https://github.com/<org>.username). */
+export function configLogins() {
+  const out = run("git", ["config", "--global", "--get-regexp", "^credential\\.https://github\\.com(/.*)?\\.username$"], { cwd: os.tmpdir() });
+  return [...new Set(out.split(/\r?\n/).map((l) => l.trim().split(/\s+/)[1]).filter(isLogin))];
+}
+
 /**
  * mode: auto | gh | device | public | off. Returns { source, login, days, kinds?, repos? } or { source: "none", reason }.
  * auto = gh if it's signed in, else a finished device sign-in, else the public calendar if a login is known.
@@ -143,7 +163,7 @@ export async function readGitHub({ mode = "auto", login, win, token }) {
     if ((mode === "gh" || mode === "auto") && ghReady()) return { source: "gh", ...(await viaGraphQL(async (q, v) => ghQuery(q, v), win)) };
     if (mode === "gh") return { source: "none", reason: "gh is not installed or not signed in (run: gh auth login)" };
     if ((mode === "public" || mode === "auto") && login) { const [cal, kinds] = await Promise.all([publicCalendar(login, win), publicKinds(login, win)]); return { source: "public calendar", ...cal, ...(kinds ? { kinds } : {}) }; }
-    return { source: "none", reason: login ? "no GitHub source chosen" : "no GitHub username found in your repos (pass --login <username>)" };
+    return { source: "none", reason: login ? "no GitHub source chosen" : "no GitHub username (pass --login <username>)" };
   } catch (e) {
     log(`  GitHub: ${e.message}`);
     return { source: "none", reason: e.message };

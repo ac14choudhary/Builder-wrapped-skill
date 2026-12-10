@@ -1,5 +1,5 @@
 // Turn the scan into the story (every frame's numbers and words) and the card. Pure function: no I/O.
-import { MONTHS, DAYS, shortDate, longDate, clock, addDays, monthKeys, word, Word, pct, top, tzLabels } from "./util.mjs";
+import { MONTHS, DAYS, shortDate, longDate, clock, addDays, daysBetween, monthKeys, word, Word, pct, top, tzLabels } from "./util.mjs";
 
 export const ROLES = ["shapeshifter", "sparkplug", "captain", "architect", "perfectionist", "maestro", "headliner", "tagteam"];
 export const RHYTHMS = ["weekend", "midnight", "sunrise", "steady"];
@@ -35,6 +35,80 @@ const tourDate = (d) => `${MON(d).toUpperCase()} ${d.slice(8, 10)}`;
 const listJoin = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 const fmt = (n) => n.toLocaleString("en-US");
 const short = (s, n = 18) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+/** Whole percents of each value that add up to 100 (largest remainders get the leftover points). */
+function shares(v) {
+  const t = sum(v) || 1, raw = v.map((x) => (x / t) * 100), fl = raw.map(Math.floor);
+  let left = 100 - sum(fl);
+  raw.map((x, i) => [x - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return fl;
+}
+/** A model's id as people say it: claude-opus-5-5 is Opus 5.5, gpt-6.2-sol GPT-6.2 Sol, grok-4.7 Grok 4.7, default Auto. */
+export function modelName(id) {
+  const s = String(id || "").trim().replace(/^[a-z_-]+\//i, "").replace(/[@-](\d{8}|\d{4}-\d{2}-\d{2})$/, "").replace(/-(latest|preview|exp)(-[\d-]+)?$/i, "");
+  if (!s || /^(default|auto)$/i.test(s)) return "Auto";
+  let m = /^claude-(\d+)(?:[-.](\d+))?-([a-z]+)/i.exec(s);
+  if (m) return `${cap(m[3])} ${m[1]}${m[2] ? `.${m[2]}` : ""}`;
+  m = /^claude-([a-z]+)-(\d+)(?:[-.](\d+))?/i.exec(s);
+  if (m) return `${cap(m[1])} ${m[2]}${m[3] ? `.${m[3]}` : ""}`;
+  const w = s.split(/[-_\s]+/).filter(Boolean);
+  if (/^gpt$/i.test(w[0]) && w[1]) return [`GPT-${w[1]}`, ...w.slice(2).map(cap)].join(" ");
+  if (/^o\d/i.test(w[0])) return s;
+  return w.map((x) => (/^\d/.test(x) ? x : cap(x))).join(" ");
+}
+// The few kinds every agent's tool calls are sorted into (scan/ai.mjs), as rows and in a sentence
+const KIND = { commands: ["Commands run", "commands"], browser: ["Browser and app actions", "in a browser or an app"], edits: ["File edits", "file edits"], reads: ["Files read", "reads and searches"], web: ["Web searches", "web searches"], subagents: ["Subagents started", "subagents started"] };
+const big = (n) => (n >= 1e9 ? [Math.round(n / 1e8) / 10, "billion"] : n >= 1e6 ? [n >= 1e7 ? Math.round(n / 1e6) : Math.round(n / 1e5) / 10, "million"] : [Math.round(n / 1e3), "thousand"]);
+const bigWords = (n) => big(n).join(" ");
+const bigShort = (n) => { const [v, u] = big(n); return `${v}${u[0].toUpperCase()}`; };
+
+/** When each AI tool joined the year, from each one's own first day in it (or use from before it began). Shown when
+ * two or more tools were used and one of them arrived during the year. */
+export function agentCrew(win, tools) {
+  const span = daysBetween(win.from, win.to) + 1;
+  const rows = tools.map((t, i) => ({ name: t.name, i, before: !!t.before, first: t.first, last: t.last, days: (t.dates || []).map((d) => daysBetween(win.from, d)).filter((k) => k >= 0 && k < span) }))
+    .sort((a, b) => Number(b.before) - Number(a.before) || String(a.first).localeCompare(String(b.first)));
+  const was = rows.filter((c) => c.before), came = rows.filter((c) => !c.before);
+  if (rows.length < 2 || !came.length) return null;
+  const title = was.length ? `${listJoin(was.map((c) => c.name))} ${was.length === 1 ? "was" : "were"} there before the year began.` : `${came[0].name} came first, on ${shortDate(came[0].first)}.`;
+  const joins = (was.length ? came : came.slice(1)).map((c, k) => `${c.name}${k ? "" : " joined"} on ${shortDate(c.first)}`);
+  const gone = rows.filter((c) => c.last && c.last < addDays(win.to, -60)).map((c) => `${c.name}'s last day was ${shortDate(c.last)}.`);
+  const ticks = monthKeys(win.from, win.to).map((k, i) => [MONTHS[Number(k.slice(5)) - 1].slice(0, 3).toUpperCase(), Math.max(0, daysBetween(win.from, `${k}-01`)), i]).filter((x) => x[2] % 3 === 0).map(([l, d]) => [l, d]);
+  return {
+    span, ticks, title, sub: [joins.length ? `${joins.join(", ")}.` : "", ...gone].filter(Boolean).join(" "),
+    rows: rows.map((c) => ({ name: c.name, i: c.i, note: c.before ? "Already there" : `Joined ${shortDate(c.first)}`, days: c.days })),
+  };
+}
+
+/** The last 30 days up close, every agent over the same days (scan/ai.mjs): what they did, the models, the tokens. */
+export function agentRecent(near, tools) {
+  if (!near) return null;
+  const rows = tools.map((t, i) => ({ t, i })).filter((x) => x.t.recent).map(({ t, i }) => {
+    const r = t.recent, actions = r.actions || {}, byName = {};
+    for (const [id, n] of r.models || []) { const k = modelName(id); byName[k] = (byName[k] || 0) + n; }
+    const ms = Object.entries(byName).sort((a, b) => b[1] - a[1]), sh = shares(ms.map((x) => x[1]));
+    return { name: t.name, i, acts: sum(Object.values(actions)), actions, uses: sum(ms.map((x) => x[1])), models: ms.map(([m], k) => [m, sh[k]]).filter((x) => x[1] >= 1).slice(0, 3), read: r.read || 0, wrote: r.wrote || 0 };
+  });
+  if (!rows.length) return null;
+  const kinds = Object.keys(KIND).map((k) => [KIND[k][0], rows.map((x) => x.actions[k] || 0), KIND[k][1]]).map(([l, per, say]) => [l, sum(per), per, say]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+  const acts = sum(rows.map((x) => x.acts)), doers = rows.filter((x) => x.acts > 0).sort((a, b) => b.acts - a.acts);
+  const users = rows.filter((x) => x.models.length && x.uses >= 5);
+  const names = [...new Set(users.flatMap((x) => x.models.map(([m]) => m)))].filter((m) => m !== "Auto");
+  const readers = rows.filter((x) => x.read > 0).sort((a, b) => b.read - a.read), read = sum(readers.map((x) => x.read)), wrote = sum(readers.map((x) => x.wrote));
+  const [hero, unit] = big(read);
+  return {
+    label: "Last 30 days", from: near.from, to: near.to,
+    tools: rows.map(({ actions, uses, ...x }) => ({ ...x, readShort: x.read ? bigShort(x.read) : "", wroteShort: x.wrote ? bigShort(x.wrote) : "" })),
+    kinds: kinds.map(([l, n, per]) => [l, n, per]), acts,
+    didOn: acts >= 20, didTitle: doers.length > 1 ? `Your agents took ${fmt(acts)} actions.` : doers[0] ? `${doers[0].name} took ${fmt(acts)} actions.` : "",
+    didSub: doers.length > 1 ? `${doers[0].name} took ${pct(doers[0].acts, acts)}% of them.` : kinds[0] ? `${fmt(kinds[0][1])} were ${kinds[0][3]}.` : "",
+    modelsOn: users.length > 0, models: users.map((x) => x.name),
+    modelsTitle: names.length === 1 ? `${names[0]} did the work.` : names.length ? `${Word(names.length)} models did the work.` : "Your agents picked their own models.",
+    modelsSub: users[0] ? `${users[0].name} ran on ${users[0].models[0][0]} ${users[0].models[0][1]}% of the time.` : "",
+    tokensOn: read >= 1e5, hero, heroDp: Number.isInteger(hero) ? 0 : 1, tokensLine: `${unit} tokens read by ${readers.length > 1 ? "your agents" : readers[0] ? readers[0].name : "your agents"}.`,
+    tokensSub: readers.length > 1 ? `${readers.map((x, k) => `${x.name}${k ? "" : " read"} ${bigWords(x.read)}`).join(", ")}. They wrote ${bigWords(wrote)}.` : readers[0] ? `It wrote ${bigWords(wrote)}.` : "",
+  };
+}
 
 export function derive({ win, name, git, ai, gh, opts = {} }) {
   const year = Number(win.to.slice(0, 4));
@@ -171,6 +245,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
   for (const [a, v] of Object.entries(git.agentCommits)) coBy[a] = (coBy[a] || 0) + v;
   const aiTools = (ai.tools || []).map((t) => ({ name: t.name, days: t.activeDays, events: t.events, unit: t.unit }));
   const agentNames = new Set([...Object.keys(coBy), ...aiTools.map((t) => t.name.split(" ")[0])]);
+  const crew = agentCrew(win, ai.tools || []), recent = agentRecent(ai.near, ai.tools || []);
 
   // ---- the archetype
   const activeDays = useGH ? Object.entries(gh.days).filter(([d, v]) => v > 0 && inWin(d)).length : days.length;
@@ -259,6 +334,7 @@ export function derive({ win, name, git, ai, gh, opts = {} }) {
     langMonths, ridgeKeys: langTop.map(([l]) => l), ridgeLabels, ridgeLine, ridgeSub,
     aiTools, aiTitle: aiTools.length === 1 ? `${aiTools[0].name} was in the room.` : `${Word(aiTools.length)} AI tools in the room.`,
     aiSub: aiTools[0] ? `${aiTools[0].name}: ${fmt(aiTools[0].events)} ${aiTools[0].unit} on ${aiTools[0].days} days.` : "",
+    crew, recent,
     github: ghStory,
     archetype, archetypeStats: [localOk ? roleStat : [fmt(headline), unit], rhythmStat], weekendShare,
     cardTitle: `${archetype.join(" ")}, No. ${String(serialNo).padStart(4, "0")}`,

@@ -5,15 +5,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scanGit, guessLogins, loginFromEmail, findRepos } from "../scan/git.mjs";
+import { scanGit, loginFromEmail, findRepos, checkoutOf, pushedUnder } from "../scan/git.mjs";
 import { scanAI } from "../scan/ai.mjs";
-import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, ghUser as ghAccount, openUrl, todayLocal } from "../scan/github.mjs";
+import { readGitHub, deviceStart, devicePoll, devicePending, ghReady, ghUser as ghAccount, gcmAccounts, configLogins, isLogin, openUrl, todayLocal } from "../scan/github.mjs";
 import { derive, hideNames, ART } from "../scan/derive.mjs";
 import { brief, applyWords, review } from "../scan/words.mjs";
 import { HOME, addDays, exists, gitBin, longDate, run } from "../scan/util.mjs";
 import { cloudMarker, inContainer, aiHere, othersOf, judge, PROMPT, LOCAL_WAYS } from "../scan/where.mjs";
 
 const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const AUTHOR = "ac14choudhary"; // the skill's home: github.com/ac14choudhary/Builder-wrapped-skill
 const HELP = `Builder Wrapped: your year of building, read from this computer.
 
   node bin/builder-wrapped.mjs preflight          check this is your own computer and show the plan (reads nothing)
@@ -26,7 +27,7 @@ Options
   --from 2025-12-07 --to 2026-12-06
   --roots ~/code,~/work  where to look for git repos (default: your home folder)
   --github auto|gh|device|public|off   where GitHub contributions come from (default: auto)
-  --login <username>     your GitHub username, if your repos don't show it
+  --login <username>     your GitHub username, when this computer doesn't name your account
   --name <first name>    the name the story greets
   --hide-names           replace repo names with Project A, B, C…
   --exclude a,b          leave out repos that aren't yours, by name
@@ -74,6 +75,42 @@ async function githubLogin() {
 const where = (dirs) => judge({ marker: cloudMarker(), container: inContainer(), checkouts: othersOf(dirs, SKILL).length, ai: aiHere() });
 const and = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 const repoCount = (n) => (n === 0 ? "no git repos besides this one" : n === 1 ? "one git repo besides this one" : `${n} git repos`);
+
+// ---------- whose GitHub account: one this computer names, or the person's word. Never a guess from the owners of the
+// repos here: a clone of someone else's project, this skill's own included, would show that person's year.
+const FROM = { gh: "the GitHub CLI", gcm: "Git Credential Manager", config: "your git config", email: "your commit address" };
+/** The accounts this computer names besides the GitHub CLI's, each with where it was found. Names only, never a token. */
+function accounts() {
+  const seen = new Map();
+  const add = (login, from) => {
+    if (!isLogin(login)) return;
+    const a = seen.get(login.toLowerCase()) || { login, from: [] };
+    if (!a.from.includes(from)) a.from.push(from);
+    seen.set(login.toLowerCase(), a);
+  };
+  for (const l of gcmAccounts()) add(l, FROM.gcm);
+  for (const l of configLogins()) add(l, FROM.config);
+  add(loginFromEmail(), FROM.email);
+  return [...seen.values()];
+}
+/** One account, or the one most of the places agree on (Git Credential Manager and the commit address, say). */
+function pickFrom(found) {
+  const top = Math.max(0, ...found.map((a) => a.from.length)), best = found.filter((a) => a.from.length === top);
+  return found.length === 1 || (top > 1 && best.length === 1) ? { login: best[0].login, from: best[0].from, found } : { login: null, found };
+}
+/** The account to read: the username they gave, the GitHub CLI's, else pickFrom. A username that is this skill's
+ *  author's counts only for someone who has pushed to his repos: an agent can take it from the link it installed from.
+ *  { login, from, found, author? }, with login null when the person has to say. */
+function whose(dirs, skip, self) {
+  const gh = ghAccount(), rest = () => (isLogin(gh) ? { login: gh, from: [FROM.gh], found: [] } : pickFrom(accounts()));
+  if (!flags.login) return rest();
+  const l = String(flags.login);
+  if (!isLogin(l)) return { login: null, found: [], bad: l };
+  if ([AUTHOR, self && self.owner].some((a) => a && a.toLowerCase() === l.toLowerCase()) && !pushedUnder(l, dirs, skip)) return { author: l, ...rest() };
+  return { login: l, from: ["you"], found: [] };
+}
+/** Whether the person has to name their account: GitHub is read without a sign-in, and this computer names none, or several. */
+const asks = (acc) => ["auto", "public"].includes(String(flags.github || "auto")) && !acc.login;
 /** What to tell someone on a cloud machine: why it stops, and how to run it on their own computer. */
 function handoff(w) {
   const what = w.marker ? `is ${w.marker.name}` : "looks like a cloud machine";
@@ -86,26 +123,29 @@ function handoff(w) {
     `  ${PROMPT}`,
   ];
 }
-/** The plan to show before scanning: what it reads, the one network request, the window, names. */
-function plan(w, win) {
+/** The plan to show before scanning: what it reads, the one network request, the window, names. `acc`: whose(). */
+function plan(w, win, acc) {
   const name = run("git", ["config", "--global", "user.name"]).trim();
-  const ghUser = ghAccount(); const known = flags.login ? String(flags.login) : loginFromEmail();
+  const ghUser = ghAccount(), ask = asks(acc);
+  const which = acc.login ? ` for ${acc.login}${acc.from.includes("you") ? "" : ` (found in ${and(acc.from)})`}` : "";
+  const question = !ask ? "" : acc.bad ? ` "${acc.bad}" isn't a GitHub username: what's yours?` : acc.found.length > 1 ? ` This computer has more than one GitHub account (${and(acc.found.map((a) => a.login))}): which one is yours?` : " Nothing on this computer says which GitHub account is yours: what's your username?";
   const tools = aiHere().map((t) => t.name);
   const roots = flags.roots ? String(flags.roots) : "your home folder";
   return [
     `- Reads your git repos in ${roots} (${repoCount(w.checkouts)}) for your commits${name ? ` as ${name}` : ""}: dates, repo names, subjects and which kinds of files changed, plus project files like package.json to see where things run. Never code or diffs.`,
-    tools.length ? `- Reads the activity logs ${and(tools)} keep here, for when you used them: times, counts and model names. It never copies a prompt or a reply.` : "- No AI tools' logs here, so the story leaves them out.",
-    flags.github === "off" ? "- GitHub: skipped, so the story counts commits." : `- GitHub, the only network requests: ${ghUser ? `exact counts from the GitHub CLI, signed in as ${ghUser}: contributions, pull requests, reviews and issues, private ones included` : `your public profile, no sign-in: the contribution calendar plus public pull requests, reviews and issues${known ? ` for ${known}` : " (your username comes from your repos)"}`}. If the network is blocked here, it's skipped and the story counts commits.`,
+    tools.length ? `- Reads the activity logs ${and(tools)} keep here, for when you used them and, for the last 30 days, what they did: times, counts, model and tool names, and token counts. It never copies a prompt, a reply or a command.` : "- No AI tools' logs here, so the story leaves them out.",
+    flags.github === "off" ? "- GitHub: skipped, so the story counts commits." : `- GitHub, the only network requests: ${ghUser ? `exact counts from the GitHub CLI, signed in as ${ghUser}: contributions, pull requests, reviews and issues, private ones included` : `your public profile, no sign-in: the contribution calendar plus public pull requests, reviews and issues${which}`}. If the network is blocked here, it's skipped and the story counts commits.${acc.author ? ` ${acc.author} is the account Builder Wrapped comes from, not yours, so it isn't read.` : ""}${question}`,
     `- Year: ${flags.year ? String(flags.year) : `the last 12 months, ${longDate(win.from)} to ${longDate(win.to)}`}.`,
     "- Names: repo names show as they are, and your top repo goes on the card. If any are private or client work, say \"hide names\" and they become Project A, B, C.",
     "- Then I write the story's words from your own commit subjects (six lyrics, the tour's titles, the card's line), open it in your browser and list those words for you to review. The script uploads nothing; I read a short summary (repo names, commit subjects, counts) to write the words.",
-    "Say go, or tell me what to change: other folders, skip GitHub, a calendar year, hide names, or sign in to GitHub for exact counts.",
+    ask ? "Tell me your GitHub username and say go, or say skip to leave GitHub out. To change anything else: other folders, a calendar year, hide names, or sign in to GitHub for exact counts."
+      : "Say go, or tell me what to change: other folders, skip GitHub, a calendar year, hide names, or sign in to GitHub for exact counts.",
   ];
 }
 function preflight() {
   const win = windowFromFlags();
   const roots = flags.roots ? String(flags.roots).split(",").map((r) => path.resolve(r.trim().replace(/^~/, HOME))) : [HOME];
-  const w = where(findRepos(roots));
+  const dirs = findRepos(roots), w = where(dirs);
   say(`where: ${w.where}${w.marker ? ` (${w.marker.name})` : w.container ? " (a container or a headless root shell)" : ""}`);
   if (w.where === "cloud" && !flags.anywhere) {
     say("Don't scan here. Tell the person this, in a few lines of your own words, and stop:");
@@ -119,9 +159,12 @@ function preflight() {
   }
   if (w.where === "cloud") say("They said their work lives on this machine, so go on here.");
   else if (w.marker) say(`This is ${w.marker.name}, but their work is on it, so treat it like their own computer.`);
-  say("Show the person this plan in one message, in your own words, and wait for their go. Ask nothing else:");
-  for (const l of plan(w, win)) say(`  ${l}`);
-  say("When they say go: node bin/builder-wrapped.mjs --no-open --no-render" + (flags.roots ? ` --roots ${flags.roots}` : "") + (flags.year ? ` --year ${flags.year}` : "") + (flags.exclude ? ` --exclude ${flags.exclude}` : "") + (flags.anywhere ? " --anywhere" : ""));
+  const self = checkoutOf(SKILL), acc = whose(dirs, self ? [self.dir] : [], self), ask = asks(acc);
+  say(`Show the person this plan in one message, in your own words, and wait for their ${ask ? "answer" : "go"}. Ask nothing else${ask ? " but the plan's one question, their GitHub username" : ""}:`);
+  for (const l of plan(w, win, acc)) say(`  ${l}`);
+  const go = "node bin/builder-wrapped.mjs --no-open --no-render" + (flags.roots ? ` --roots ${flags.roots}` : "") + (flags.year ? ` --year ${flags.year}` : "") + (flags.exclude ? ` --exclude ${flags.exclude}` : "") + (flags.anywhere ? " --anywhere" : "")
+    + (flags.github && flags.github !== true ? ` --github ${flags.github}` : "") + (acc.login && acc.from.includes("you") ? ` --login ${acc.login}` : "");
+  say(ask ? `When they give their username: ${go} --login <their username>. If they'd rather leave GitHub out: ${go} --github off.` : `When they say go: ${go}`);
   say("Their changes, as options: other folders --roots ~/code,~/work · skip GitHub --github off · a calendar year --year 2026 · hide names --hide-names · their username --login <name> · leave out a repo --exclude <name> · sign in: see SKILL.md.");
 }
 
@@ -169,23 +212,29 @@ async function scan() {
     token = await devicePoll(60000).catch((e) => { say(`GitHub sign-in stopped: ${e.message}`); return null; });
     if (!token && devicePending()) { say("Not approved yet. Approve the code on github.com, then run this again."); process.exit(3); }
   }
+  // Whose GitHub account (see whose): the GitHub CLI's when it's signed in, otherwise the person's word or the one account
+  // this computer names. With neither, stop and ask, before reading anything: a guess can show someone else's year.
+  const self = checkoutOf(SKILL), skip = self ? [self.dir] : [];
+  const acc = whose(dirs, skip, self), usesGh = !token && (mode === "gh" || (mode === "auto" && ghReady()));
+  if (acc.author) say(`Note: ${acc.author} is the GitHub account Builder Wrapped comes from, not yours, so its calendar isn't read.`);
+  const login = acc.login || (usesGh ? ghAccount() : null);
+  if (!login && !token && !usesGh && ["auto", "public"].includes(mode)) {
+    say(acc.bad ? `"${acc.bad}" isn't a GitHub username. Which account is yours?` : acc.found.length > 1 ? `Which GitHub account is yours? This computer has more than one: ${and(acc.found.map((a) => a.login))}.` : "Which GitHub account is yours? Nothing on this computer says.");
+    say("Ask the person for their GitHub username, then run this again with --login <username>, or with --github off to leave GitHub out. Use only a username they give you: the account in this skill's own link is its author's.");
+    process.exit(5);
+  }
   say(`Reading ${win.from} → ${win.to} on this computer…`);
-  // Their GitHub login from what's already here: --login, the GitHub CLI's account, a noreply commit address, then the
-  // owners of their repos. Only a person has a contribution calendar, so an organization hands over to the next one.
-  const hint = flags.login ? String(flags.login) : ghAccount() || loginFromEmail();
-  const git = scanGit({ roots, dirs, ...win, login: hint, exclude: flags.exclude ? String(flags.exclude).split(",") : [] });
+  const git = scanGit({ roots, dirs, ...win, login, exclude: flags.exclude ? String(flags.exclude).split(",") : [] });
   // Say why a story would come out thin, so the agent can pass it on: git that won't run, or commits under another email
   if (dirs.length && !gitBin()) say(`Note: found ${dirs.length} git checkout${dirs.length === 1 ? "" : "s"}, but git doesn't run on this computer, so none of their commits can be read. ${process.platform === "darwin" ? "Install Apple's command line tools (xcode-select --install)" : "Install Git from git-scm.com"}, then run this again.`);
   else if (dirs.length && git.mine.length < 8 && git.others >= 20) say(`Note: only ${git.mine.length} of the commits here are under your git name or email, and ${git.others} are under others. If some of those are yours, pass --login <your GitHub username> or set git config --global user.email to the address you commit with, then run this again.`);
   // Repos counted only through an address set in that repo's own config, or their git name under another address:
   // still counted, and named here, so a project that isn't theirs can be left out.
   if (git.weak.length) { const n = git.weak.map((x) => x.repo); say(`Note: ${and(n.slice(0, 6))}${n.length > 6 ? ` and ${n.length - 6} more` : ""} count${n.length === 1 ? "s" : ""} as yours through ${n.length === 1 ? "its" : "their"} own git email or your git name, not your main address. If any isn't yours, scan again with --exclude <name>.`); }
-  const logins = [...new Set([hint, ...guessLogins(git.repos)].filter(Boolean))];
-  let login = logins[0] || null;
   const ai = scanAI(win);
-  if (!token && mode !== "off" && !(mode === "gh" || (mode === "auto" && ghReady()))) say(login ? `GitHub: reading ${login}'s public profile: contribution calendar, pull requests, reviews and issues (--github off to skip).` : "GitHub: no username found in your repos; pass --login <username> to add your contribution calendar.");
+  if (!token && mode !== "off" && !usesGh) say(`GitHub: reading ${login}'s public profile${acc.from && !acc.from.includes("you") ? ` (found in ${and(acc.from)})` : ""}: contribution calendar, pull requests, reviews and issues (--github off to skip, --login <name> if that account isn't yours).`);
   let gh = await readGitHub({ mode: token ? "device" : mode, login, win, token });
-  for (const next of logins.slice(1, 4)) { if (gh.source !== "none" || !/organization/.test(gh.reason || "")) break; say(`GitHub: ${login} is an organization; trying ${next}.`); login = next; gh = await readGitHub({ mode, login, win }); }
+  if (/organization/.test(gh.reason || "")) say(`GitHub: ${login} is an organization, not a person, so it has no contribution calendar. Ask the person for their own username and run this again with --login <username>.`);
   token = null;
   if (!git.mine.length && !(gh.days && Object.keys(gh.days).length)) { say(here.thin ? "No commits of yours found, and there's almost nothing on this computer. If your code lives on another computer, run Builder Wrapped there; otherwise try --roots with the folders you keep code in." : "No commits of yours found in that window. Try --roots with the folders you keep code in, or --year."); process.exit(1); }
   const name = String(flags.name || (git.identity.name || os.userInfo().username).split(/\s+/)[0]);
@@ -196,7 +245,7 @@ async function scan() {
   const sources = {
     git: { checkouts: git.checkouts, repos: Object.keys(git.repos).length, commits: git.mine.length, roots },
     github: gh.source === "none" ? { source: "none", reason: gh.reason } : { source: gh.source, login: gh.login || login, ...(gh.kinds ? { kinds: gh.kinds } : {}), notOnThisComputer: (gh.repos || []).filter((r) => !local.has(r.name.toLowerCase())).map((r) => r.name) },
-    ai: ai.tools.map((t) => ({ name: t.name, events: t.events, unit: t.unit, activeDays: t.activeDays, first: t.first, last: t.last, ...(t.subagents ? { subagents: t.subagents } : {}), ...(t.edits ? { aiEdits: t.edits } : {}) })),
+    ai: ai.tools.map((t) => ({ name: t.name, events: t.events, unit: t.unit, activeDays: t.activeDays, first: t.first, last: t.last, ...(t.subagents ? { subagents: t.subagents } : {}), ...(t.aiLines ? { aiLines: t.aiLines } : {}) })),
     notRead: ai.notRead, tips: ai.tools.filter((t) => t.tip).map((t) => t.tip),
   };
   fs.mkdirSync(OUT, { recursive: true });

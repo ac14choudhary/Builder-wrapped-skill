@@ -95,18 +95,19 @@ function Fade(p: { d?: number; y?: number; children: ReactNode; style?: CSSPrope
 function Later(p: { d: number; children: ReactNode; style?: CSSProperties }) { // a number that arrives once its graphic has
   const on = useLater(p.d); return <span style={{ ...p.style, opacity: on ? 1 : 0, transform: on ? "none" : "translateY(6px)", transition: `opacity 420ms ${EASE}, transform 520ms ${EASE}` }}>{p.children}</span>;
 }
-function Count(p: { to: number; from?: number; d?: number; dur?: number; suffix?: string }) {
-  const r = useReduced(); const final = `${p.to.toLocaleString("en-US")}${p.suffix || ""}`;
+const fmtN = (v: number, dp?: number) => v.toLocaleString("en-US", { minimumFractionDigits: dp || 0, maximumFractionDigits: dp || 0 });
+function Count(p: { to: number; from?: number; d?: number; dur?: number; suffix?: string; dp?: number }) {
+  const r = useReduced(); const final = `${fmtN(p.to, p.dp)}${p.suffix || ""}`;
   return <><span style={SR}>{final}</span><span aria-hidden="true">{r ? final : <CountRaw {...p} />}</span></>;
 }
-function CountRaw(p: { to: number; from?: number; d?: number; dur?: number; suffix?: string }) {
+function CountRaw(p: { to: number; from?: number; d?: number; dur?: number; suffix?: string; dp?: number }) {
   const [v, setV] = useState(p.from || 0);
   useEffect(() => {
     let raf = 0; const t0 = performance.now() + (p.d || 0); const dur = p.dur || 1400; const from = p.from || 0;
-    const step = (now: number) => { const k = Math.max(0, Math.min(1, (now - t0) / dur)); const e = 1 - Math.pow(1 - k, 4); setV(Math.round(from + (p.to - from) * e)); if (k < 1) raf = requestAnimationFrame(step); };
+    const step = (now: number) => { const k = Math.max(0, Math.min(1, (now - t0) / dur)); const e = 1 - Math.pow(1 - k, 4); const q = Math.pow(10, p.dp || 0); setV(Math.round((from + (p.to - from) * e) * q) / q); if (k < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
   }, [p.to]);
-  return <>{v.toLocaleString("en-US")}{p.suffix || ""}</>;
+  return <>{fmtN(v, p.dp)}{p.suffix || ""}</>;
 }
 const GLYPHS = "01#*+-=/<>";
 function Scramble(p: { text: string; d?: number; dur?: number }) {
@@ -177,7 +178,7 @@ const col = (light: boolean, a: number) => (light ? `rgba(26,26,31,${a})` : `rgb
 const fg = (light: boolean) => (light ? INK.riso : INK.paper);
 // Each chapter's tint, taken from its own light, for the progress bars: one bar a frame, the chapters set apart by tint and
 // a wider gap. Softened toward paper on the dark scenes (slight, not a rainbow), deepened toward ink on the light one.
-const TINT: Record<number, number[]> = { 0: [244, 237, 228], 1: [255, 181, 71], 2: [95, 225, 217], 3: [255, 166, 128], 4: [140, 162, 240], 5: [120, 224, 178], 7: [255, 107, 61], 8: [236, 120, 142], 9: [26, 26, 31] };
+const TINT: Record<number, number[]> = { 0: [244, 237, 228], 1: [255, 181, 71], 2: [95, 225, 217], 3: [255, 166, 128], 4: [140, 162, 240], 5: [120, 224, 178], 7: [255, 107, 61], 10: [178, 160, 255], 8: [236, 120, 142], 9: [26, 26, 31] };
 function tint(scene: number, light: boolean, a: number): string {
   const c = TINT[scene] || TINT[0]; const to = light ? [26, 26, 31] : [244, 237, 228]; const k = light ? 0.5 : 0.62;
   return `rgba(${c.map((v: number, i: number) => Math.round(v * k + to[i] * (1 - k))).join(",")},${a})`;
@@ -472,11 +473,11 @@ function FrameTour(c: FrameCtx) {
     </div>
   </Shell>;
 }
-function FrameBigStat(p: { label: string; value: number; suffix?: string; line: string; sub: string; extra?: ReactNode; graph?: ReactNode }) {
+function FrameBigStat(p: { label: string; value: number; dp?: number; suffix?: string; line: string; sub: string; extra?: ReactNode; graph?: ReactNode }) {
   const wide = FMT.two && !!p.graph;
   return <Shell solo side={wide ? p.graph : undefined}>
     <Fade d={100} ko><Label>{p.label}</Label></Fade>
-    <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(p.value), color: INK.paper }}><Count to={p.value} d={200} dur={1200} />{p.suffix ? <span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>{p.suffix}</span> : null}</div>
+    <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(p.value), color: INK.paper }}><Count to={p.value} d={200} dur={1200} dp={p.dp} />{p.suffix ? <span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>{p.suffix}</span> : null}</div>
       <Fade d={1100}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{p.line}</div></Fade></div>
     <Fade d={1500} ko>{wide ? null : p.extra}<div style={{ ...TS.note, ...WB, color: col(false, 0.88), marginTop: p.extra && !wide ? 24 : 0 }}>{p.sub}</div></Fade>
   </Shell>;
@@ -683,6 +684,93 @@ function FrameTools(c: FrameCtx) {
   </div>;
   const title = <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.aiTitle}</div></Fade>;
   return FMT.two ? <Shell solo side={ring}>{title}{legend}</Shell> : <Shell>{title}{ring}{legend}</Shell>;
+}
+// When each AI tool joined the year: a lane per tool across the twelve months with a mark for each day it was used,
+// the lanes in the order the tools arrived, each in its ring colour. One sweep runs across every lane from the year's
+// first day, so a tool's name comes in as the sweep reaches the day it joined.
+type CrewRow = { name: string; i: number; note: string; days: number[] };
+function FrameCrew(c: FrameCtx) {
+  const K = D.crew, W = 326, N = Math.max(1, K.span - 1), T = 1800, on = useLater(450);
+  const at = (r: CrewRow) => (c.reduced ? 0 : 450 + Math.round(T * easeAt(r.days.length ? Math.min(...r.days) / N : 0)));
+  return <Shell>
+    <Fade d={100} ko><Label>When each tool joined</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{K.title}</div></Fade>
+    <div data-ko="1" role="img" aria-label={`Days each AI tool was used across the year: ${K.rows.map((r: CrewRow) => `${r.name}, ${r.note.toLowerCase()}, ${r.days.length} days`).join("; ")}`} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      {K.rows.map((r: CrewRow) => <div key={r.name}>
+        <Fade d={at(r)} y={8}><div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}><Chip name={r.name} i={r.i} size={24} /><span style={{ ...TS.body, color: INK.paper, flex: 1, minWidth: 0 }}>{r.name}</span><span style={{ ...TS.label, color: col(false, 0.88), whiteSpace: "nowrap" }}>{r.note}</span></div></Fade>
+        <div style={{ position: "relative", height: 16 }}>
+          <div style={{ position: "absolute", left: 0, right: 0, top: 7.5, height: 1, background: "rgba(244,237,228,0.16)" }} />
+          <div style={{ position: "absolute", inset: 0, clipPath: on || c.reduced ? "inset(0 0 0 0)" : "inset(0 100% 0 0)", transition: c.reduced ? "none" : `clip-path ${T}ms ${EASE}` }}>
+            <svg width={W} height={16} viewBox={`0 0 ${W} 16`} style={{ display: "block" }}>{r.days.map((d: number) => <rect key={d} x={(d / N) * (W - 2)} y={0} width={2} height={16} rx={1} fill={RING_INK[r.i % RING_INK.length]} />)}</svg>
+          </div>
+        </div>
+      </div>)}
+      <div style={{ position: "relative", height: 14 }}>{K.ticks.map(([l, d]: [string, number], k: number) => { const x = (d / N) * W, end = x > W - 24;
+        return <span key={k} style={{ ...TS.tick, position: "absolute", top: 0, left: end ? undefined : x, right: end ? 0 : undefined, transform: x === 0 || end ? "none" : "translateX(-50%)", color: col(false, 0.86) }}>{l}</span>; })}</div>
+    </div>
+    <Fade d={1500} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{K.sub}</div></Fade>
+  </Shell>;
+}
+// ---------- 10 · Last 30 days: the details only the agents' own detailed logs keep, for every agent over the same
+// 30 days (Claude Code keeps its for 30 days by default). What they did, the models, the tokens.
+type RecentTool = { name: string; i: number; acts: number; models: [string, number][]; read: number; wrote: number; readShort: string; wroteShort: string };
+function Legend(p: { tools: RecentTool[] }) {
+  return <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px" }}>{p.tools.map((t: RecentTool) => <span key={t.name} style={{ ...TS.note, display: "inline-flex", alignItems: "center", gap: 8, color: INK.paper }}><Chip name={t.name} i={t.i} size={20} />{t.name}</span>)}</div>;
+}
+// a kind's bar: its length against the largest kind, split by agent in the ring's colours
+function StackBar(p: { per: number[]; ids: number[]; total: number; max: number; d: number }) {
+  const on = useLater(p.d);
+  return <div style={{ height: 12, borderRadius: 6, background: "rgba(244,237,228,0.1)", overflow: "hidden" }}>
+    <div style={{ display: "flex", gap: 2, height: 12, width: on ? `${Math.max(2, (p.total / p.max) * 100)}%` : "0%", transition: `width 900ms ${EASE}` }}>
+      {p.per.map((v: number, k: number) => (v > 0 ? <div key={k} style={{ flex: `${v} 0 0`, minWidth: 4, borderRadius: 6, background: RING_INK[p.ids[k] % RING_INK.length] }} /> : null))}
+    </div></div>;
+}
+function FrameDid(c: FrameCtx) {
+  const R = D.recent, kinds: [string, number, number[]][] = R.kinds.slice(0, 6), max = kinds[0][1], ids = R.tools.map((t: RecentTool) => t.i);
+  const doers = R.tools.filter((t: RecentTool) => t.acts > 0);
+  return <Shell>
+    <Fade d={100} ko><Label>{`${R.label} · What they did`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{R.didTitle}</div></Fade>
+    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: kinds.length > 4 ? 16 : 24 }}>
+      {kinds.map(([l, n, per]: [string, number, number[]], k: number) => <Fade key={l} d={300 + k * 110} y={12}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 8 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><span style={{ ...TS.label, color: k === 0 ? INK.accentSm : col(false, 0.92) }}>{NUM(n)}</span></div>
+        <StackBar per={per} ids={ids} total={n} max={max} d={500 + k * 110} />
+      </Fade>)}
+    </div>
+    <Fade d={1300} ko>{doers.length > 1 ? <Legend tools={doers} /> : null}<div style={{ ...TS.note, color: col(false, 0.88), marginTop: doers.length > 1 ? 12 : 0 }}>{R.didSub}</div></Fade>
+  </Shell>;
+}
+// each agent's models as one bar, its colour fading from its main model to the rest
+const MODEL_FADE = [1, 0.55, 0.32];
+function ModelBar(p: { shares: number[]; i: number; d: number }) {
+  const on = useLater(p.d), fade = MODEL_FADE;
+  return <div style={{ display: "flex", gap: 2, height: 12, width: on ? "100%" : "0%", transition: `width 900ms ${EASE}` }}>
+    {p.shares.map((s: number, k: number) => <div key={k} style={{ flex: `${s} 0 0`, minWidth: 6, borderRadius: 6, background: RING_INK[p.i % RING_INK.length], opacity: fade[k] || 0.25 }} />)}</div>;
+}
+function FrameModels(c: FrameCtx) {
+  const R = D.recent, rows = R.tools.filter((t: RecentTool) => R.models.includes(t.name));
+  return <Shell>
+    <Fade d={100} ko><Label>{`${R.label} · Models`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{R.modelsTitle}</div></Fade>
+    <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: rows.length > 3 ? 20 : 28 }}>
+      {rows.map((t: RecentTool, k: number) => <Fade key={t.name} d={300 + k * 140} y={12}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}><Chip name={t.name} i={t.i} size={28} /><span style={{ ...TS.body, color: INK.paper }}>{t.name}</span></div>
+        <ModelBar shares={t.models.map((m: [string, number]) => m[1])} i={t.i} d={500 + k * 140} />
+        <div style={{ ...TS.note, color: col(false, 0.88), marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 2 }}>
+          {t.models.map(([m, s]: [string, number], j: number) => <span key={m} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
+            <span aria-hidden="true" style={{ width: 10, height: 6, borderRadius: 3, background: RING_INK[t.i % RING_INK.length], opacity: MODEL_FADE[j] || 0.25 }} />{`${m} ${s}%`}</span>)}
+        </div>
+      </Fade>)}
+    </div>
+    <Fade d={1300} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{R.modelsSub}</div></Fade>
+  </Shell>;
+}
+// the tokens each agent read, as bars against the one that read the most
+function TokenRows(p: { d: number }) {
+  const rows = D.recent.tools.filter((t: RecentTool) => t.read > 0), max = Math.max(1, ...rows.map((t: RecentTool) => t.read));
+  return <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 16, width: FMT.two ? 326 : undefined }}>
+    {rows.map((t: RecentTool, k: number) => <div key={t.name}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}><Chip name={t.name} i={t.i} size={20} /><span style={{ ...TS.body, color: INK.paper, flex: 1 }}>{t.name}</span><span style={{ ...TS.label, color: col(false, 0.92) }}>{t.readShort}</span></div>
+      <Bar v={t.read} max={max} color={RING_INK[t.i % RING_INK.length]} d={p.d + k * 140} track="rgba(244,237,228,0.1)" />
+    </div>)}
+  </div>;
 }
 // ---------- 8 · Archetype: the second-last frame names the type, one name in two halves (when you build, then what you
 // build), each half with the number behind it in the same order
@@ -1247,8 +1335,8 @@ function BrandMark(p: { light: boolean }) {
 }
 // ---------- the story
 type FrameDef = { scene: number; name: string; dur: number; wait?: boolean; tap?: boolean; render: (c: FrameCtx) => ReactNode };
-const SCENE_NAME: Record<number, string> = { 0: "Compile", 1: "Glow-up", 2: "Shipped", 3: "Own words", 4: "Ship nights", 5: "Hours", 7: "How you built", 8: "Archetype", 9: "Card" };
-const SCENE_TRANS: Record<number, TransKind> = { 0: "dither", 1: "dither", 2: "wipe", 3: "dissolve", 4: "dither", 5: "wipe", 7: "dissolve", 8: "dither", 9: "wipe" };
+const SCENE_NAME: Record<number, string> = { 0: "Compile", 1: "Glow-up", 2: "Shipped", 3: "Own words", 4: "Ship nights", 5: "Hours", 7: "How you built", 10: "Last 30 days", 8: "Archetype", 9: "Card" };
+const SCENE_TRANS: Record<number, TransKind> = { 0: "dither", 1: "dither", 2: "wipe", 3: "dissolve", 4: "dither", 5: "wipe", 7: "dissolve", 10: "wipe", 8: "dither", 9: "wipe" };
 type FrameOpt = FrameDef & { when?: boolean };
 const ALL_FRAMES: FrameOpt[] = [
   { scene: 0, name: "Press and hold to start", dur: 0, wait: true, render: (c: FrameCtx) => <FrameCompile {...c} /> },
@@ -1273,6 +1361,10 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 7, name: "Language ridgeline", dur: 6500, when: D.ridgeKeys.length >= 2, render: (c: FrameCtx) => <FrameRidge {...c} /> },
   { scene: 7, name: "You and agents", dur: 6000, when: LOCAL, render: (c: FrameCtx) => <FrameAgents {...c} /> },
   { scene: 7, name: "Your AI tools", dur: 6000, when: D.aiTools.length > 0, render: (c: FrameCtx) => <FrameTools {...c} /> },
+  { scene: 7, name: "When each tool joined", dur: 6500, when: !!D.crew, render: (c: FrameCtx) => <FrameCrew {...c} /> },
+  { scene: 10, name: "What the agents did", dur: 6500, when: !!(D.recent && D.recent.didOn), render: (c: FrameCtx) => <FrameDid {...c} /> },
+  { scene: 10, name: "Models", dur: 6000, when: !!(D.recent && D.recent.modelsOn), render: (c: FrameCtx) => <FrameModels {...c} /> },
+  { scene: 10, name: "Tokens read", dur: 6500, when: !!(D.recent && D.recent.tokensOn), render: () => <FrameBigStat label={`${D.recent.label} · Tokens`} value={D.recent.hero} dp={D.recent.heroDp} line={D.recent.tokensLine} sub={D.recent.tokensSub} graph={<TokenRows d={700} />} extra={<TokenRows d={1600} />} /> },
   { scene: 8, name: "Builder type", dur: 6500, render: (c: FrameCtx) => <FrameArchetype {...c} /> },
   { scene: 9, name: "Your year ring", dur: 10500, when: RING_ON, render: (c: FrameCtx) => <FrameRing {...c} /> },
   { scene: 9, name: "Card", dur: 0, render: (c: FrameCtx) => <FrameCard {...c} /> },

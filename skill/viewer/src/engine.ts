@@ -8,7 +8,7 @@ type TransKind = "dither" | "wipe" | "dissolve";
 
 const BG_RAMPS: Record<string, string> = { classic: " .:-=+*xX08S#@", sparse: " .:-+*", binary: " 01" };
 const BG_BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v: number) => (v + 0.5) / 16);
-const BC: Record<string, RGB> = { ember: [255, 107, 61], amber: [255, 181, 71], cool: [95, 225, 217], paper: [244, 237, 228], rose: [232, 110, 128], ice: [120, 150, 230], rt: [31, 95, 122], rb: [243, 199, 77], re: [242, 92, 42] };
+const BC: Record<string, RGB> = { ember: [255, 107, 61], amber: [255, 181, 71], cool: [95, 225, 217], paper: [244, 237, 228], rose: [232, 110, 128], ice: [120, 150, 230], violet: [150, 125, 255], rt: [31, 95, 122], rb: [243, 199, 77], re: [242, 92, 42] };
 const TAU = Math.PI * 2;
 const bb = (c: RGB, x: number, y: number, s: number, w: number, ax: number, ay: number, per: number, ph: number): Blob => ({ c, x, y, s, w, ax, ay, per, ph });
 // Periods are half of the mood board's (14-30 s) so the drift reads as motion, not a still; DRIFT_* below scales them all.
@@ -20,6 +20,8 @@ const SCENE_BG: Record<number, SceneBg> = {
   4: { base: [9, 11, 17], blobs: [bb(BC.cool, .22, .30, .26, .55, .08, .07, 18, 0), bb(BC.amber, .82, .82, .12, .5, .06, .06, 22, 1.5), bb(BC.ice, .70, .15, .12, .28, .06, .06, 25, 2)], glow: { x: -.1, y: 1.15, R: .62, w: .26, i: .67, c: [255, 190, 140], ax: .08, ay: .06, per: 18, ph: 2 }, ov: { mode: "bayer", cell: 7, th: .36, gain: 1.4, gap: 2, flow: 0 } },
   5: { base: [10, 13, 15], blobs: [bb(BC.cool, .5, .95, .42, .8, .12, .05, 20, 0), bb(BC.ember, .9, .15, .16, .5, .06, .07, 24, 1)], glow: { x: .5, y: -.55, R: .95, w: .30, i: .63, c: [150, 235, 228], ax: .12, ay: .06, per: 20, ph: 1.4 }, ov: { mode: "ascii", ramp: "sparse", cell: 20, th: .40, gain: 1.6, gap: 0, flow: 8 } },
   7: { base: [13, 12, 16], blobs: [bb(BC.ember, .12, .45, .26, .75, 0.048, 0.096, 18, 0), bb(BC.cool, .9, .55, .26, .6, 0.048, 0.096, 18, Math.PI), bb(BC.paper, .5, .5, .06, .08, 0.096, 0.016, 18, 0)], glow: { x: .5, y: .5, R: 0, w: .34, i: .39, c: [255, 235, 220], ax: 0.080, ay: 0.000, per: 18, ph: 0 }, ov: null },
+  // Last 30 days: a closer look at the agents, in violet with a little cool and ember, under a fine dither
+  10: { base: [12, 11, 18], blobs: [bb(BC.violet, .18, .82, .30, .75, .06, .06, 20, 0), bb(BC.cool, .88, .16, .14, .30, .05, .06, 26, 1.5), bb(BC.ember, .84, .92, .10, .35, .05, .05, 22, 2.6)], glow: { x: .5, y: -.4, R: .9, w: .30, i: .5, c: [205, 190, 255], ax: .10, ay: .05, per: 20, ph: .6 }, ov: { mode: "bayer", cell: 5, th: .38, gain: 1.4, gap: 1, flow: 0 } },
   8: { base: [16, 10, 9], blobs: [bb(BC.ember, .5, .52, .32, 1.0, .05, .05, 14, 0), bb(BC.amber, .5, .52, .07, .5, .04, .04, 12, 1), bb(BC.rose, .15, .1, .12, .22, .05, .05, 25, 2)], glow: { x: .5, y: .52, R: 0, w: .34, i: .26, c: [255, 214, 170], ax: .03, ay: .03, per: 14, ph: 0 }, ov: { mode: "diffuse", cell: 3, th: .30, gain: 1.3, gap: 0, flow: 0 } },
   9: { light: true, base: [244, 239, 230], blobs: [bb(BC.re, .25, .30, .30, .55, .08, .07, 24, 0), bb(BC.rt, .8, .75, .26, .45, .07, .07, 28, 1.4), bb(BC.rb, .7, .18, .20, .55, .06, .06, 22, 2.5)], glow: null, ov: { mode: "bayer", cell: 7, th: .18, gain: 1.3, gap: 2, inv: true, flow: 0 } },
 };

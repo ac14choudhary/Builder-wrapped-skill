@@ -241,9 +241,11 @@
 
   function fitSize(ctx, text, font, sizes, maxW) { for (const s of sizes) { ctx.font = font(s); if (ctx.measureText(text).width <= maxW) return s; } return sizes[sizes.length - 1]; }
   function hourLabel(h) { return h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`; }
+  // what the year counted: GitHub contributions, or commits on this computer when GitHub wasn't read
+  function unitWord(d) { const u = String(d.unit || "Contributions").toUpperCase(); return d.contributions === 1 ? u.replace(/S$/, "") : u; }
   function receipts(d) {
     if (d.receipts) return d.receipts;
-    return [`${(d.surfaces || []).length} SURFACES`, `${Math.round((d.weekendShare || 0) * 100)}% WEEKENDS`, `${d.contributions} CONTRIBUTIONS`].join("  ·  ");
+    return [`${(d.surfaces || []).length} SURFACES`, `${Math.round((d.weekendShare || 0) * 100)}% WEEKENDS`, `${d.contributions} ${unitWord(d)}`].join("  ·  ");
   }
   function serial(d) { return `${RHYTHMS[d.rhythm].label.slice(0, 2).toUpperCase()}·${NOUNS[d.noun].code}  No. ${String(d.serial || 1).padStart(4, "0")}`; }
 
@@ -306,7 +308,7 @@
     o.save(); o.globalCompositeOperation = "multiply";
     if (kind === "year" || kind === "hours") {
       o.fillStyle = INK; o.textAlign = "center"; o.textBaseline = "alphabetic";
-      if (kind === "year") { o.font = `italic 400 55px ${FONT.serif}`; o.fillText(String(d.contributions), CX, CY + 12); o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText("CONTRIBUTIONS", CX, CY + 40); }
+      if (kind === "year") { o.font = `italic 400 55px ${FONT.serif}`; o.fillText(String(d.contributions), CX, CY + 12); o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText(unitWord(d), CX, CY + 40); }
       else { o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText(hourLabel(d.peakHour), CX, CY + 5); o.fillText("PEAK", CX + Math.cos((d.peakHour / 24) * Math.PI * 2 - Math.PI / 2) * 250, CY + Math.sin((d.peakHour / 24) * Math.PI * 2 - Math.PI / 2) * 250); }
       o.letterSpacing = "0px";
     }
