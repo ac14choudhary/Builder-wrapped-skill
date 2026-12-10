@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "grok/canvas";
+import { useState, useEffect, useLayoutEffect, useRef } from "grok/canvas";
 import type { ReactNode, CSSProperties } from "grok/canvas";
 //@@BODY
 // ---- Builder Wrapped: the story player. Its numbers come from wrapped-data.js, which the scanner writes on your computer.
@@ -117,7 +117,10 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
 }
 
 type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
-type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean; hold: () => void };
+type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean; hold: () => void; back: boolean; setBack: (b: boolean) => void; pose: CardPose };
+// The card's side and tilt, shared by the story's card and the enlarged one, so opening or closing it keeps the side and
+// the view you were looking at (a turn caught halfway settles on the nearer view) and it moves on from there
+type CardPose = { ry: number };
 type LiveCard = { base: HTMLCanvasElement[]; win: HTMLCanvasElement[] }; // each view whole, and its window alone (card-tarot.js)
 type CardSlotProps = { front: string; views: string[]; back: string; backLit?: string; renderImg: (src: string, alt: string) => ReactNode; live?: LiveCard };
 const SR: CSSProperties = { position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0 };
@@ -198,10 +201,13 @@ function Logo(p: { k?: string; size?: number; name?: string }) {
 // column's edge, so it reads top to bottom instead of zig-zagging across two columns
 // center: the card frames in square and wide put the card in the middle, larger, its words centred above and below
 // side / sideLast: in square and wide a solo frame's picture takes the right column (a graphic of its own, or its last block)
-function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean; center?: boolean; side?: ReactNode; sideLast?: boolean }) {
+// span: in square and wide the words run across both columns from the left one's edge (the start's headline, your name),
+// so they keep their size and their line, instead of the phone's column in the middle of a wide screen
+function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent"]; gap?: number; single?: boolean; solo?: boolean; center?: boolean; span?: boolean; side?: ReactNode; sideLast?: boolean }) {
   const col: CSSProperties = { position: "absolute", top: 88, bottom: 48, display: "flex", flexDirection: "column", justifyContent: p.justify || "space-between", gap: p.gap || 0, overflowWrap: "anywhere" };
   if (!FMT.two) return <div style={{ ...col, left: M, right: M }}>{p.children}</div>;
   if (p.single) return <div style={{ ...col, left: Math.round((FMT.w - 326) / 2), width: 326 }}>{p.children}</div>;
+  if (p.span) return <div style={{ ...col, left: FMT.colX, width: 652 + FMT.gap }}>{p.children}</div>;
   if (p.side || p.sideLast) {
     const kids = (Array.isArray(p.children) ? p.children : [p.children]).filter((k: unknown) => k !== null && k !== undefined && k !== false) as ReactNode[];
     const main = p.sideLast ? [...kids.slice(0, -1), <div key="sp" />] : kids, aside = p.sideLast ? kids[kids.length - 1] : p.side;
@@ -255,9 +261,11 @@ function FrameCompile(c: FrameCtx) {
   // let go early and it drains back; the words then say to keep holding for a moment
   const up = (e: { stopPropagation: () => void }) => { e.stopPropagation(); if (!holding.current) return; holding.current = false;
     if (!done.current && !auto.current && progRef.current < 1) { setHint(true); window.clearTimeout(hintT.current); hintT.current = window.setTimeout(() => setHint(false), 2600); } };
-  return <Shell single>
+  // the orb is the start, in the middle of the screen in every format. The words sit at the top and the count at the foot:
+  // on the phone in its column, in square and wide from the left column's edge across both, so the headline keeps one line
+  return <Shell span>
     <Fade d={100} ko><Label>Builder Wrapped</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your year as a builder.</div></Fade>
-    <Fade d={300} style={{ position: "absolute", left: 0, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
+    <Fade d={300} style={{ position: "absolute", left: FX_CX - (FMT.two ? FMT.colX : M) - 163, top: FX_CY - 88 - 160, width: 326, height: 320, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <button data-interactive="1" data-start="1" aria-label="Press and hold to start your Builder Wrapped, until the circle fills" onPointerDown={down} onPointerUp={up} onPointerLeave={up} onPointerCancel={up} onClick={(e: { detail: number; stopPropagation: () => void }) => { e.stopPropagation(); if (e.detail === 0) auto.current = true; /* a keyboard or screen reader activate: run on its own */ }} onContextMenu={(e: { preventDefault: () => void }) => e.preventDefault()} onKeyDown={(e: { key: string; preventDefault: () => void; stopPropagation: () => void }) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); e.stopPropagation(); holding.current = true; auto.current = true; } }} onKeyUp={() => { holding.current = false; }}
         style={{ all: "unset", position: "relative", width: 320, height: 320, borderRadius: 160, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", transform: holding.current && !burst ? "scale(0.96)" : "scale(1)", opacity: burst ? 0 : 1, transition: `transform 200ms ${EASE}, opacity 300ms linear`, touchAction: "none", outlineOffset: 4 }}>
         <svg width={320} height={320} viewBox="0 0 320 320" style={{ position: "absolute", inset: 0 }}>
@@ -279,9 +287,10 @@ function FrameCompile(c: FrameCtx) {
   </Shell>;
 }
 function FrameReady(c: FrameCtx) {
-  const nf = fitPx(`${D.name},`, TS.display); const tail = nf < 40 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.2)}px` } : {};
-  // three levels: a small label, the name, its headline (as on the flagship); the frame moves on by itself, so it asks for nothing
-  return <Shell single justify="center" gap={16}>
+  const nf = fitPx(`${D.name},`, TS.display, { max: FMT.two ? 652 + FMT.gap : 326 }); const tail = nf < 40 ? { fontSize: nf, lineHeight: `${Math.round(nf * 1.2)}px` } : {};
+  // three levels: a small label, the name, its headline (as on the flagship); the frame moves on by itself, so it asks for nothing.
+  // Square and wide: from the left column's edge across both, as the start frame's words
+  return <Shell span justify="center" gap={16}>
     <Fade d={450} ko><Label>Build complete · 0 errors</Label></Fade>
     <div data-ko="1" style={{ ...TS.display, ...fitStyle(nf, TS.display), color: INK.paper }}><Scramble text={`${D.name},`} d={600} /></div>
     <Fade d={1000} ko><div style={{ ...TS.title, ...tail, color: INK.paper }}>here’s what you made this year.</div></Fade>
@@ -717,11 +726,12 @@ function drawLens(cv: HTMLCanvasElement, src: LiveCard, t: number, ry: number, r
 }
 // The back is glossy plastic: a band of its lit copy shows through this mask, and the band slides a little as the card tilts.
 const GLOSS = "linear-gradient(105deg, transparent 36%, rgba(0,0,0,0.4) 44%, #000 48%, rgba(0,0,0,0.36) 51%, transparent 57%, transparent 61%, rgba(0,0,0,0.5) 62.5%, transparent 64%)";
-function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode; onFlip?: (back: boolean) => void }) {
+function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticular?: boolean; light: boolean; descId?: string; corner?: (turning: boolean) => ReactNode; onFlip?: (back: boolean) => void;
+  side?: boolean; pose?: CardPose; still?: boolean /* side: which face shows, when the story keeps it; still: hidden under the enlarged card, so its motion waits */ }) {
   const desc = p.descId || "bw-card-desc"; const reduced = useReduced();
   const live = p.lenticular ? p.card.live : undefined; const n = live ? live.base.length : 1;
   const Y = n > 1 ? LENS.yaw : 0, MY = n > 1 ? LENS.maxY : 8, MX = n > 1 ? LENS.maxX : 8;
-  const [flipped, setFlipped] = useState(false); const [press, setPress] = useState(false); const [vi, setVi] = useState(0);
+  const [own, setOwn] = useState(false); const flipped = p.side !== undefined ? p.side : own; const [press, setPress] = useState(false); const [vi, setVi] = useState(0);
   const [turning, setTurning] = useState(false); const turnT = useRef(0);
   const tiltEl = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null); const gloss = useRef<HTMLDivElement | null>(null);
   // the motion's state lives outside React: one frame loop writes the transform and draws the front
@@ -730,9 +740,13 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   s.press = press; s.flipped = flipped;
   const h = Math.round(p.w * 1008 / 720);
   useEffect(() => () => window.clearTimeout(turnT.current), []);
-  useEffect(() => {
+  // a layout effect, and its first frame drawn at once: the card shows again (after the enlarged one closes) already at
+  // the view and tilt it's handed, never for a frame at the one it was hidden at
+  useLayoutEffect(() => {
+    if (p.still) return undefined;
     let raf = 0, last = performance.now(); const t0 = last; s.next = last + LENS.first;
-    if (!s.hover && !s.drag) { s.ry = s.tRy = -Y; s.tw = null; } // the card arrives (or changes) at view 1
+    // the card arrives (or changes, or comes back from being enlarged) at the view it was left on: view 1 the first time
+    if (!s.hover && !s.drag) { const r = p.pose ? clampN(p.pose.ry, -Y, Y) : -Y; s.ry = r; s.tRy = Y ? (r > 0 ? Y : -Y) : 0; s.tw = null; }
     // the canvas at the size it is shown: the story's stage scales the card to fit the screen, so measure it (by height,
     // which the turn barely changes; again now and then, as the frame settles or the window changes), at up to 2× the
     // pixels and never past the painted views
@@ -746,7 +760,7 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
       if (Y && !reduced && !s.hover && !s.drag && !s.flipped && now > s.next) { s.tw = { a: s.tRy, b: s.tRy > 0 ? -Y : Y, t0: now }; s.next = now + LENS.turn + LENS.hold; }
       if (s.tw) { const q = Math.min(1, (now - s.tw.t0) / LENS.turn); s.tRy = s.tw.a + (s.tw.b - s.tw.a) * smoothstep(q); if (q >= 1) s.tw = null; }
       const f = 1 - Math.exp(-dt * (reduced ? 60 : 9)), fl = 1 - Math.exp(-dt * 12);
-      s.ry += (s.tRy - s.ry) * f; s.rx += (s.tRx - s.rx) * f; s.gx += (s.tGx - s.gx) * fl; s.gy += (s.tGy - s.gy) * fl;
+      s.ry += (s.tRy - s.ry) * f; s.rx += (s.tRx - s.rx) * f; s.gx += (s.tGx - s.gx) * fl; s.gy += (s.tGy - s.gy) * fl; if (p.pose) p.pose.ry = s.ry;
       const idle = !reduced && !s.drag && !s.hover; // and it floats: a little sway and lift
       const ry = s.ry + (idle ? Math.sin(time * 0.9) * 2.2 : 0), rx = s.rx + (idle ? Math.sin(time * 0.7 + 1) * 1.6 : 0), lift = reduced ? 0 : Math.sin(time * 1.1) * 6 * (p.w / 430);
       if (tiltEl.current) tiltEl.current.style.transform = `translate3d(0,${lift.toFixed(2)}px,0) scale(${s.press ? 0.96 : 1}) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
@@ -760,8 +774,8 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
       } else s.drawn = "";
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf);
-  }, [live, p.w, h, reduced, Y]);
+    tick(performance.now()); return () => cancelAnimationFrame(raf);
+  }, [live, p.w, h, reduced, Y, p.still]);
   const toView = (i: number, hold: number) => { s.tw = null; s.tRy = i ? Y : -Y; s.tRx = 0; s.next = performance.now() + hold; };
   const settle = () => toView(s.ry > 0 ? 1 : 0, 1800); // let go between views: back to the nearer one
   type PE = { pointerType: string; currentTarget: HTMLDivElement; clientX: number; clientY: number };
@@ -774,7 +788,7 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   };
   const face: CSSProperties = { position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
   const Tag = (p.flip ? "button" : "div") as "button";
-  const flip = (to: boolean) => { setFlipped(to); if (p.onFlip) p.onFlip(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
+  const flip = (to: boolean) => { setOwn(to); if (p.onFlip) p.onFlip(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
   return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: n > 1 ? 6 : 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
       {/* the tilt (pointer, drag or the idle float) turns the card and its corner control together; the flip turns only the faces */}
@@ -941,7 +955,7 @@ function FrameCard(c: FrameCtx) {
     <Shell center>
       <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{cardViews(c.card) > 1 ? "Tilt for two views. Tap to flip." : "Tap to flip."}</div></Fade>
       <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ opacity: c.focused ? 0 : 1 }}>
-        <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
+        <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular side={c.back} onFlip={c.setBack} pose={c.pose} still={c.focused} corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
       </div></Fade>
       <Fade d={800} ko><div style={{ display: "flex", gap: 8, width: FMT.two ? 326 : undefined }}>
         <PressBtn label="Share" icon="share" on={() => setSheet("share")} primary grow={1.5} />
@@ -1190,10 +1204,10 @@ function Dest(p: { label: string; icon?: string; logo?: string; mono?: string; o
   </button>;
 }
 // The card lifted to fill the screen over a blur of the story: it flies up from where it sits, and back on close.
-function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; onLift: () => void; onClose: () => void }) {
+function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; back: boolean; setBack: (b: boolean) => void; pose: CardPose; onLift: () => void; onClose: () => void }) {
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
   const [ph, setPh] = useState(0); // 0 measuring, 1 at the story's card, 2 open, 3 going back
-  const [from, setFrom] = useState({ t: "none", o: "50% 50%" }); const [onBack, setOnBack] = useState(false); // the back has one view, so it isn't offered a tilt
+  const [from, setFrom] = useState({ t: "none", o: "50% 50%" }); const onBack = p.back; // the back has one view, so it isn't offered a tilt
   const root = useRef<HTMLDivElement | null>(null); const box = useRef<HTMLDivElement | null>(null); const closeBtn = useRef<HTMLButtonElement | null>(null);
   const back = useRef<Element | null>(null); const phRef = useRef(0); phRef.current = ph;
   const shut = () => { if (phRef.current === 3) return; setPh(3); window.setTimeout(() => { p.onClose(); const b = back.current as HTMLElement | null; if (b && b.focus) b.focus({ preventScroll: true }); }, p.reduced ? 160 : 380); };
@@ -1216,7 +1230,7 @@ function CardFocus(p: { card: CardSlotProps; from: DOMRect; reduced: boolean; on
     style={{ position: "fixed", inset: 0, zIndex: 20, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 20, fontFamily: F_SANS }}>
     <div onClick={shut} style={{ position: "absolute", inset: 0, background: `rgba(5,5,7,${open ? 0.66 : 0})`, backdropFilter: `blur(${open ? 24 : 0}px)`, WebkitBackdropFilter: `blur(${open ? 24 : 0}px)`, transition: `background 360ms ${EASE}, backdrop-filter 360ms ${EASE}, -webkit-backdrop-filter 360ms ${EASE}` }} />
     <div ref={box} style={{ position: "relative", transformOrigin: from.o, transform: fly ? from.t : "none", opacity: ph === 0 || (p.reduced && !open) ? 0 : 1, transition: ph >= 2 ? `transform ${ph === 3 ? 360 : 520}ms ${EASE}, opacity 200ms linear` : "none" }}>
-      <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" onFlip={setOnBack} />
+      <CardSlot card={p.card} w={w} light={false} flip lenticular descId="bw-card-desc-full" side={p.back} onFlip={p.setBack} pose={p.pose} />
     </div>
     <div style={{ position: "relative", pointerEvents: "none", ...TS.label, color: "rgba(244,237,228,0.9)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}>{cardViews(p.card) > 1 && !onBack ? "Tilt for two views · tap to flip" : "Tap to flip"}</div>
     <button ref={closeBtn} aria-label="Close" onClick={shut} style={{ all: "unset", position: "absolute", top: 20, right: 20, width: 48, height: 48, borderRadius: 24, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: INK.paper, background: "rgba(244,237,228,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.28)", opacity: open ? 1 : 0, transition: "opacity 300ms linear" }}><Icon d="close" size={18} /></button>
@@ -1290,10 +1304,11 @@ function BuilderWrappedStory(props: ProtoProps) {
   const [shown, setShown] = useState({ i: props.startFrame || 0, n: 0 }); const [leaving, setLeaving] = useState(false); const swapT = useRef(0); const holdUntil = useRef(0); // the frame on screen, which waits for a chapter's transition
   const [scale, setScale] = useState(1);
   const [fmt, setFmt] = useState<Fmt>(() => firstFmt(props.format)); const [win, setWin] = useState({ w: window.innerWidth, h: window.innerHeight });
-  Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524));
+  Object.assign(FMT, layoutFor(fmt, win.w, win.h)); setFxCenter(FMT.w / 2, Math.round(FMT.h * 0.524)); // the start orb: the middle of the screen, in every format
   const outer = useRef<HTMLDivElement | null>(null); const stage = useRef<HTMLDivElement | null>(null); const cv = useRef<HTMLCanvasElement | null>(null);
   const eng = useRef<BgEngine | null>(null); const fxr = useRef<FxApi | null>(null); const fxc = useRef<HTMLCanvasElement | null>(null); const burstAt = useRef(-99); const idxRef = useRef(idx); const elapsed = useRef(0); const unlocked = useRef(false); const paused = useRef(false);
   const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, enlarged
+  const [cardBack, setCardBack] = useState(false); const cardPose = useRef<CardPose>({ ry: -LENS.yaw }); // its side and tilt, kept across the two (a replay starts it fresh)
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
   const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
     idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
@@ -1362,7 +1377,7 @@ function BuilderWrappedStory(props: ProtoProps) {
     hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
     burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
-  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { api.current.go(0); }, expand: (r: DOMRect) => setFocus(r), focused: lifted, hold: () => { if (!userPausedRef.current) toggle(); } };
+  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { setCardBack(false); cardPose.current = { ry: -LENS.yaw }; api.current.go(0); }, /* a new pose: the card still on screen as the frame leaves keeps writing to its old one */ expand: (r: DOMRect) => setFocus(r), focused: lifted, back: cardBack, setBack: setCardBack, pose: cardPose.current, hold: () => { if (!userPausedRef.current) toggle(); } };
   const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length], ui = TOUCH && scale < 0.95 ? Math.min(2, 1 / scale) : 1;
   return <div ref={outer} style={FMT.fill ? { position: "fixed", inset: 0, overflow: "hidden" } : { width: "100%", display: "flex", justifyContent: "center" }}>
     <div style={{ width: FMT.w * scale, height: FMT.h * scale, position: "relative" }}>
@@ -1390,7 +1405,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div aria-live="polite" style={SR}>{`${idx + 1} of ${FRAMES.length}. ${SCENE_NAME[f.scene]}: ${f.name}${userPaused ? ". Paused" : ""}`}</div>
       </div>
     </div>
-    {focus ? <CardFocus card={props.card} from={focus} reduced={reduced} onLift={() => setLifted(true)} onClose={() => { setFocus(null); setLifted(false); }} /> : null}
+    {focus ? <CardFocus card={props.card} from={focus} reduced={reduced} back={cardBack} setBack={setCardBack} pose={cardPose.current} onLift={() => setLifted(true)} onClose={() => { setFocus(null); setLifted(false); }} /> : null}
   </div>;
 }
 //@@END
