@@ -11,8 +11,7 @@ export const FIT = {
   lyricBig: 60, // a lyric up to here stays in the large type (28 px, three lines at most); longer ones drop to 24 px
   tourTitle: 18, // one line at 20 px; a title on two lines pushes the five dates off the frame
   tourLine: 52, // two lines at 16 px
-  flavor: 90, // one line on the card; it wraps to a second, and the card cuts it after that (about 170)
-  flavorMax: 170,
+  flavor: 80, // one line on the card (20 px serif italic in 624 px); a longer one keeps the card's own
 };
 const ROLE = {
   shapeshifter: "ships the same idea to many kinds of screens",
@@ -85,7 +84,7 @@ export function brief(w) {
   }
 
   L.push("## The card's flavor line", "");
-  L.push(`The italic line at the bottom of their ${s.archetype.join(" ")} card, in the voice of trading-card flavor text: about how they build, specific to this year, true to the numbers above, playful rather than boastful. Up to ${FIT.flavor} characters keeps it on one line. Now: ${q(c.flavor)}`, "");
+  L.push(`The italic line at the bottom of their ${s.archetype.join(" ")} card, in the voice of trading-card flavor text: about how they build, specific to this year, true to the numbers above, playful rather than boastful. It's one line on the card: up to ${FIT.flavor} characters. Now: ${q(c.flavor)}`, "");
 
   L.push("## words.json", "");
   L.push(`Write \`out/words.json\` like this (it holds what's there now; change what you can make better).${fewLyrics ? "" : ' A lyric can also be `{"pick": 12, "text": "the subject, trimmed"}`.'}`, "");
@@ -131,8 +130,8 @@ export function applyWords(w, words) {
   }
   if (typeof words.flavor === "string" && words.flavor.trim()) {
     const f = words.flavor.trim();
-    if (f.length > FIT.flavorMax) notes.push(`The flavor line is ${f.length} characters; the card would cut it, so it stays ${q(w.card.flavor)}. Keep it to ${FIT.flavor}.`);
-    else { if (f.length > FIT.flavor) notes.push(`The flavor line is ${f.length} characters, so it takes two lines on the card (fine; up to ${FIT.flavor} keeps one).`); w.card.flavor = f; }
+    if (f.length > FIT.flavor) notes.push(`The flavor line is ${f.length} characters; the card holds one line, so it stays ${q(w.card.flavor)}. Keep it to ${FIT.flavor}.`);
+    else w.card.flavor = f;
   }
   return notes;
 }

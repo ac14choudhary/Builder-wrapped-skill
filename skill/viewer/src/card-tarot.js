@@ -3,7 +3,7 @@
    the braid is weekdays, the core is hours), drawn from the person's own data.
    Each view's ground is its window's picture carried on past the window's edges, so the picture runs into the card
    with no seam: colour for colour at the window's edge, softer further out. The picture's lower part dissolves into
-   paper (a long eased veil from 120 px inside the window to just above the moves), so the foot has no edge either. The name takes ink or paper, whichever its ground needs changed least, and only the colours
+   paper (a long eased veil from 120 px inside the window to 28 px under it, where the moves begin), so the foot has no edge either. The name takes ink or paper, whichever its ground needs changed least, and only the colours
    that don't reach 4.6:1 behind it are lightened or deepened (hue kept), easing to nothing at the window: contrast from
    the colours, not a scrim. One grain field covers card and window, the same in both views, so a cross-fade never
    shimmers. paint() returns each view whole (base) and its window alone (win), feathered to nothing at its edges: the
@@ -110,7 +110,7 @@
     return { color, ratio: +worst.toFixed(2) };
   }
   // The picture's foot dissolves into paper: a veil eased at both ends (smootherstep), from 120 px inside the window to
-  // 28 px under it, so it is whole paper before the first move's capitals (about 636 px).
+  // 28 px under it, so it is all but whole paper by the first move's capitals (about 620 px).
   const VEIL = { from: WIN.y + WIN.h - 120, to: WIN.y + WIN.h + 28 };
   const veilAt = (y) => { const t = Math.min(1, Math.max(0, (y - VEIL.from) / (VEIL.to - VEIL.from))); return t * t * t * (t * (t * 6 - 15) + 10); };
   function veil(o) {
@@ -145,7 +145,7 @@
   /** the lowest contrast ink has on the ground behind the first move, the text nearest the window (from 634 px down) */
   function lowerContrast(L) {
     const x = ctx(L, true), w = L.width, f = w / W, p = x.getImageData(0, 0, w, L.height).data, P = hex(PAPER); let worst = 99;
-    for (let j = Math.floor(634 * f); j < Math.ceil(700 * f); j++) {
+    for (let j = Math.floor(618 * f); j < Math.ceil(700 * f); j++) { // the first rows of the lower type (card-v3.js lowerType)
       const a = veilAt((j + 0.5) / f);
       for (let i = Math.floor(WIN.x * f); i < Math.ceil((WIN.x + WIN.w) * f); i++) { const k = (j * w + i) * 4; worst = Math.min(worst, ratio(LI, lum(p[k] + (P[0] - p[k]) * a, p[k + 1] + (P[1] - p[k + 1]) * a, p[k + 2] + (P[2] - p[k + 2]) * a))); }
     }
@@ -246,7 +246,7 @@ function wovenRing(o, d, R, p) {
      kept on the card's middle line and centred in the box's height. So it is as large as the card allows and never cut
      at any edge. It goes on after the veil, multiplied like a print, so its foot stays whole on the paper rather than
      dissolving with the window's ground; the window still slides with it as the card turns. */
-  const RING_BOX = { x: 72, y: 158, w: 576, h: 438 }, RING_MAX = 1.25;
+  const RING_BOX = { x: 72, y: 150, w: 576, h: 438 }, RING_MAX = 1.25; // centred on the window, its foot clear of the first row
   function ringFit(d, R) {
     const N = 640, c = mk(N, N), x = ctx(c, true), [cx, cy] = ringCenter(d); x.translate(N / 2 - cx, N / 2 - cy); wovenRing(x, d, R);
     const p = x.getImageData(0, 0, N, N).data; let x0 = N, y0 = N, x1 = -1, y1 = -1;

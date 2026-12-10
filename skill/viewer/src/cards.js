@@ -10,6 +10,37 @@
   const W = 720, H = 1008, U = 8, M = 48;
   const PAPER = [244, 239, 230], INK = "#1A1A1F";
   const FONT = { sans: '"Instrument Sans", "Helvetica Neue", sans-serif', serif: '"Instrument Serif", Georgia, serif', mono: '"JetBrains Mono", ui-monospace, monospace' };
+  // ---- the card's type scale, in card units (the 720 × 1008 card on its 8 px grid), for both faces: one role, one size.
+  //      New text picks a role, never a literal size. The three families share a 0.72 em cap height, so the parts of a
+  //      row line up by their baselines. Colour is INK, or SOFT for a row's second line and the footers.
+  const CT = {
+    hero: { f: "sans", w: 600, s: 112, ls: -0.03 },    // the year's one number (back)
+    display: { f: "sans", w: 600, s: 56, ls: -0.025 }, // the card's name (front); its XP is the same size in the serif
+    title: { f: "serifI", w: 400, s: 40 },              // the type's name (back)
+    figure: { f: "sans", w: 600, s: 40, ls: -0.02 },   // figures in a set: the moves' values (front), the tiles' values (back)
+    heading: { f: "sans", w: 600, s: 24, ls: -0.01 },  // a row's name: a move, the weakness
+    body: { f: "sans", w: 400, s: 20, lh: 28 },         // sentences: why this card, whose card; the flavour line in the serif
+    caption: { f: "sans", w: 400, s: 16, lh: 20 },      // a row's second line, a list
+    label: { f: "mono", w: 500, s: 12, ls: 0.08 },      // kickers, the tiles' labels, the footers: capitals
+  };
+  const SOFT = "rgba(26,26,31,0.66)";
+  /** set a role's font on a context; `f` swaps the family ("serifI" for the flavour line and the XP), `s` a fitted size */
+  function typeset(o, role, f, s) { const r = CT[role], fam = f || r.f, z = s || r.s; o.font = `${fam === "serifI" ? "italic " : ""}${r.w} ${z}px ${fam === "serifI" ? FONT.serif : FONT[fam]}`; o.letterSpacing = `${((r.ls || 0) * z).toFixed(2)}px`; return r; }
+  /** the lines of a text no wider than maxW at the current font: breaks at spaces, and inside a long name after - _ / or .;
+      `even` makes the lines as even as the count allows (no last word alone); at most n lines, the last ending in … */
+  function wrap(o, text, maxW, n = 99, even = false) {
+    // pieces: words, and a long name's parts after - _ / or . glued to the piece before, so a line can end inside it
+    const parts = []; for (const w of String(text).split(" ")) w.split(/(?<=[-_/.])(?=.)/).forEach((q, i) => parts.push([i ? "" : " ", q]));
+    const lay = (mw) => { const out = []; let cur = "";
+      for (const [sep, q] of parts) { const t = cur ? cur + sep + q : q; if (!cur || o.measureText(t).width <= mw) cur = t; else { out.push(cur); cur = q; } }
+      if (cur) out.push(cur); return out; };
+    let out = lay(maxW);
+    if (even && out.length > 1 && out.length <= n) { let lo = 0, hi = maxW; for (let k = 0; k < 14; k++) { const m = (lo + hi) / 2; if (lay(m).length <= out.length) hi = m; else lo = m; } out = lay(hi); }
+    if (out.length > n) { let l = out[n - 1]; while (l.length > 1 && o.measureText(`${l}…`).width > maxW) l = l.slice(0, -1); out.length = n; out[n - 1] = `${l.trimEnd()}…`; }
+    return out.map((l) => (o.measureText(l).width > maxW ? clipTo(o, l, maxW) : l));
+  }
+  /** one line, cut with … to fit maxW at the current font */
+  function clipTo(o, t, maxW) { let s = t; if (o.measureText(t).width <= maxW) return t; while (s.length > 1 && o.measureText(`${s}…`).width > maxW) s = s.slice(0, -1); return `${s.trimEnd()}…`; }
   const CX = 360, CY = 368; // glyph centre: optical middle of the art zone (y 96–760)
 
   const RHYTHMS = {
@@ -334,9 +365,10 @@
   function back(d, S = 1) {
     const R = RHYTHMS[d.rhythm], N = NOUNS[d.noun], seed = hashStr(d.login + "back");
     const out = mk(W * S, H * S), o = out.getContext("2d", { willReadFrequently: true }), mask = layer(S), shine = layer(S); o.scale(S, S);
-    const P = 24, TR = 20, col = 144, gut = 16, X = (c) => M + c * (col + gut), Wd = (n) => n * col + (n - 1) * gut;
-    const tiles = { hero: [0, 192, 2, 2], peak: [2, 192, 2, 1], streak: [2, 352, 2, 1], surf: [0, 512, 2, 1], flag: [2, 512, 2, 1], lang: [0, 672, 4, 1] };
-    const box = (t) => [X(t[0]), t[1], Wd(t[2]), t[3] * col + (t[3] - 1) * gut];
+    // the bento: four columns of 144 and rows of 152 (a tile's label, figure and picture each get room), 16 apart, from 184
+    const P = 24, TR = 20, col = 144, RH = 152, gut = 16, T0 = 184, X = (c) => M + c * (col + gut), Wd = (n) => n * col + (n - 1) * gut;
+    const tiles = { hero: [0, 0, 2, 2], peak: [2, 0, 2, 1], streak: [2, 1, 2, 1], surf: [0, 2, 2, 1], flag: [2, 2, 2, 1], lang: [0, 3, 4, 1] };
+    const box = (t) => [X(t[0]), T0 + t[1] * (RH + gut), Wd(t[2]), t[3] * RH + (t[3] - 1) * gut];
     const ca = hex(R.a), cb = hex(R.b), inkA = (al = 1) => `rgba(${ca},${al})`, inkB = (al = 1) => `rgba(${cb},${al})`;
     const tint = `rgb(${PAPER.map((p, k) => Math.round(p * (1 - 0.13 * (1 - cb[k] / 255))))})`; // ink B at 13%, as if overprinted
     const tilePath = (k) => { const [x, y, w, h] = box(tiles[k]), p = new Path2D(); p.roundRect(x, y, w, h, TR); return p; };
@@ -379,9 +411,10 @@
     { const [x, y, w, h] = box(tiles.lang), gap = 4, bwid = w - 2 * P - gap * (langs.length - 1); let cx = x + P; // one bar, split by commits
       langs.forEach((l, i) => { const lw = Math.max(4, bwid * (l[1] / tot)); o.fillStyle = i === 0 ? inkA() : inkB(langAl(i)); o.beginPath(); o.roundRect(cx, y + h - P - 12, lw, 12, 6); o.fill(); cx += lw + gap; }); }
     const SHAPE = { Web: [16, 11, 2.5], iOS: [9, 16, 2.5], Android: [9, 16, 2.5], Watch: [11, 13, 3.5], Expo: [14, 14, 7], Mac: [14, 14, 4], Desktop: [16, 11, 2.5] };
-    const surfX = (i) => { const [x, y] = box(tiles.surf); return [x + 144, y + P + 10 + i * 21.5]; };
+    // the surfaces' key: a column beside the figure, centred in the tile
+    const nS = Math.min(5, d.surfaces.length), surfX = (i) => { const [x, y] = box(tiles.surf); return [x + 112, Math.round(y + RH / 2 - (14.9 + (nS - 1) * 22) / 2 + 11.5) + i * 22]; };
     d.surfaces.slice(0, 5).forEach((s, i) => { const [sw, sh, rad] = SHAPE[s] || [12, 12, 3.5], [lx, b] = surfX(i); // a legend: shape, then name
-      o.fillStyle = i % 2 ? inkB() : inkA(); o.beginPath(); o.roundRect(lx + 8 - sw / 2, b - 5 - sh / 2, sw, sh, rad); o.fill(); });
+      o.fillStyle = i % 2 ? inkB() : inkA(); o.beginPath(); o.roundRect(lx + 8 - sw / 2, b - 5.5 - sh / 2, sw, sh, rad); o.fill(); });
     // ---- the matte coat: a fine grain inside the tiles only, under the type
     grainIn(o, mask.x, seed + 3, 9 / 255);
     // ---- gloss: a broad bloom from the top left, full on the plastic and faint on the matte tiles. The long specular
@@ -399,32 +432,38 @@
     const mark = (o, x, y, s) => { const c = (s * 3) / 11, p = (s * 4) / 11; o.save(); [0, 5, 2, 7, 4, 1, 3, 8, 6].forEach((v, k) => { o.globalAlpha = v === 4 ? 1 : 0.35 + v * 0.08; o.fillStyle = v === 4 ? "#FF6B3D" : INK; o.fillRect(x + (k % 3) * p, y + Math.floor(k / 3) * p, c, c); }); o.restore(); };
     // ---- type, one ink (on the card and on its lit copy)
     const type = (o) => {
+    const ts = (r, f, z) => typeset(o, r, f, z);
     o.fillStyle = INK; o.textBaseline = "alphabetic";
-    const label = (t, x, y, opts = {}) => { o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.9px"; o.textAlign = opts.right ? "right" : "left"; o.fillText(t.toUpperCase(), x, y); o.textAlign = "left"; o.letterSpacing = "0px"; };
-    const clip1 = (t, font, maxW, ls = "0px") => { o.font = font; o.letterSpacing = ls; let s = t; if (o.measureText(t).width > maxW) { while (s.length > 1 && o.measureText(s + "…").width > maxW) s = s.slice(0, -1); s = s.trimEnd() + "…"; } o.letterSpacing = "0px"; return s; };
-    const val = (t, x, y, s) => { o.font = `600 ${s}px ${FONT.sans}`; o.letterSpacing = `${(-0.03 * s).toFixed(1)}px`; o.fillText(t, x, y); o.letterSpacing = "0px"; };
-    o.font = `500 14px ${FONT.mono}`; o.letterSpacing = "1.1px"; mark(o, M, 52, 14); o.fillText("BUILDER WRAPPED", M + 24, 64); o.textAlign = "right"; o.fillText(String(d.year), W - M, 64); o.textAlign = "left"; o.letterSpacing = "0px";
-    const title = d.title || `The ${R.label} ${N.label}`, ts = fitSize(o, title, (s) => `italic 400 ${s}px ${FONT.serif}`, [44, 40, 36, 32], W - 2 * M);
-    o.font = `italic 400 ${ts}px ${FONT.serif}`; o.fillText(title, M - 2, 128);
-    o.font = `500 18px ${FONT.sans}`; o.fillText(d.login ? `${d.name} · @${d.login}` : d.name, M, 160);
-    const LB = P + 10, VB = 80; // label and value baselines inside a tile
-    { const [x, y, w, h] = box(tiles.hero), n = String(d.contributions), ns = fitSize(o, n, (s) => `600 ${s}px ${FONT.sans}`, [112, 100, 88, 76, 64], w - 2 * P);
-      label(d.unit || "Contributions", x + P, y + LB); val(n, x + P - 4, y + h - P - 40, ns); label(`${d.prev} the year before`, x + P, y + h - P); }
-    { const [x, y] = box(tiles.peak); label(alt.peak ? "Peak month" : "Peak hour", x + P, y + LB); val(alt.peak ? d.months[pm][0] : hourLabel(d.peakHour), x + P - 2, y + VB, 44); }
-    { const [x, y] = box(tiles.streak); label("Longest streak", x + P, y + LB); val(`${d.streak} ${d.streak === 1 ? "day" : "days"}`, x + P - 2, y + VB, 44); }
-    { const [x, y, w] = box(tiles.surf), list = d.surfaces.slice(0, 5); label(alt.surf ? "Active days" : "Surfaces", x + P, y + LB); val(String(alt.surf ? d.activeDays : list.length), x + P - 2, y + VB, 44);
-      list.forEach((s, i) => { const [lx, b] = surfX(i); const f = `500 14px ${FONT.sans}`, t = clip1(s, f, x + w - P - lx - 24); o.font = f; o.fillText(t, lx + 24, b); }); }
-    { const [x, y, w] = box(tiles.flag); label(alt.flag ? "On weekends" : clip1(`Flagship · ${d.flagship.name}`.toUpperCase(), `500 13px ${FONT.mono}`, w - 2 * P, "0.9px"), x + P, y + LB); val(`${Math.round((alt.flag ? d.weekendShare : d.flagship.share) * 100)}%`, x + P - 2, y + VB, 44); }
-    { const [x, y, w] = box(tiles.lang); label(alt.lang ? `${d.unit || "Contributions"} by weekday` : "Languages by commit", x + P, y + LB); val(`${alt.lang ? DAYNAME[langs[0][0]] || langs[0][0] : langs[0][0]} ${Math.round((langs[0][1] / tot) * 100)}%`, x + P - 2, y + VB, 44);
-      // the rest as a key on the label line, right-aligned, each with its swatch; drop from the end until it fits
-      o.font = `500 13px ${FONT.mono}`; o.letterSpacing = "0.4px"; const room = w - 2 * P - 220; let keys = langs.slice(1, 5).map((l, j) => [`${l[0]} ${Math.round((l[1] / tot) * 100)}%`, j + 1]);
+    const label = (t, x, y, opts = {}) => { ts("label"); o.fillStyle = opts.soft ? SOFT : INK; o.textAlign = opts.right ? "right" : "left"; o.fillText(t.toUpperCase(), x, y); o.textAlign = "left"; o.letterSpacing = "0px"; o.fillStyle = INK; };
+    const val = (t, x, y, role = "figure", z) => { ts(role, null, z); o.fillText(t, x, y); o.letterSpacing = "0px"; };
+    // the top: the brand's mark and name, the year; the type's name; whose card it is
+    mark(o, M, 53, 13); label("Builder Wrapped", M + 24, 64); label(String(d.year), W - M, 64, { right: true });
+    const title = d.title || `The ${R.label} ${N.label}`; let tz = 40; for (const z of [40, 36, 32]) { tz = z; ts("title", null, z); if (o.measureText(title).width <= W - 2 * M) break; }
+    ts("title", null, tz); o.fillText(title, M - 2, 124);
+    ts("body"); o.fillText(d.login ? `${d.name} · @${d.login}` : d.name, M, 156);
+    // a tile: its label's capitals start at the top left padding, its figure 22 below the label, its picture on the bottom padding
+    const LB = P + 9, VB = 84, tlabel = (t, x, y) => label(t, x + P, y + LB);
+    { const [x, y, w, h] = box(tiles.hero), n = String(d.contributions); let nz = 112; for (const z of [112, 100, 88, 76, 64]) { nz = z; ts("hero", null, z); if (o.measureText(n).width <= w - 2 * P) break; }
+      tlabel(d.unit || "Contributions", x, y, w); val(n, x + P - 4, y + h - P - 40, "hero", nz); label(`${d.prev} the year before`, x + P, y + h - P); }
+    { const [x, y, w] = box(tiles.peak); tlabel(alt.peak ? "Peak month" : "Peak hour", x, y, w); val(alt.peak ? d.months[pm][0] : hourLabel(d.peakHour), x + P - 2, y + VB); }
+    { const [x, y, w] = box(tiles.streak); tlabel("Longest streak", x, y, w); val(`${d.streak} ${d.streak === 1 ? "day" : "days"}`, x + P - 2, y + VB); }
+    { const [x, y, w] = box(tiles.surf), list = d.surfaces.slice(0, 5); tlabel(alt.surf ? "Active days" : "Surfaces", x, y, w); val(String(alt.surf ? d.activeDays : list.length), x + P - 2, y + VB);
+      ts("caption"); list.forEach((s, i) => { const [lx, b] = surfX(i); o.fillText(clipTo(o, s, x + w - P - lx - 24), lx + 24, b); }); }
+    { const [x, y, w] = box(tiles.flag); ts("label"); tlabel(alt.flag ? "On weekends" : clipTo(o, `Flagship · ${d.flagship.name}`.toUpperCase(), w - 2 * P), x, y, w); val(`${Math.round((alt.flag ? d.weekendShare : d.flagship.share) * 100)}%`, x + P - 2, y + VB); }
+    { const [x, y, w] = box(tiles.lang), lt = alt.lang ? `${d.unit || "Contributions"} by weekday` : "Languages by commit"; tlabel(lt, x, y, w); val(`${alt.lang ? DAYNAME[langs[0][0]] || langs[0][0] : langs[0][0]} ${Math.round((langs[0][1] / tot) * 100)}%`, x + P - 2, y + VB);
+      // the rest as a key on the label's line, right-aligned, each with its swatch; drop from the end until it fits
+      ts("label"); const room = w - 2 * P - o.measureText(lt.toUpperCase()).width - 32; let keys = langs.slice(1, 5).map((l, j) => [`${l[0]} ${Math.round((l[1] / tot) * 100)}%`, j + 1]);
       const span = (ks) => ks.reduce((s, [t]) => s + o.measureText(t).width + 14, 0) + (ks.length - 1) * 18; while (keys.length && span(keys) > room) keys = keys.slice(0, -1);
       let kx = x + w - P - span(keys); for (const [t, i] of keys) { o.fillStyle = inkB(langAl(i)); o.beginPath(); o.roundRect(kx, y + LB - 9, 8, 8, 2); o.fill(); o.fillStyle = INK; o.fillText(t, kx + 14, y + LB); kx += o.measureText(t).width + 14 + 18; }
       o.letterSpacing = "0px"; }
-    o.font = `400 18px ${FONT.sans}`;
-    const why = d.why || [`Why this card: ${Math.round(d.weekendShare * 100)}% of your contributions landed on a weekend,`, `${d.weekendIndex}× an even week, and you shipped to ${d.surfaces.length} kinds of screens.`];
-    o.fillText(why[0], M, 868); o.fillText(why[1], M, 894);
-    o.globalAlpha = 0.8; o.font = `500 12px ${FONT.mono}`; o.letterSpacing = "0.7px"; o.fillText((d.footer || `${d.window} · GitHub`).toUpperCase(), M, 960); o.textAlign = "right"; o.fillText(d.serialText || serial(d), W - M, 960); o.textAlign = "left"; o.letterSpacing = "0px"; o.globalAlpha = 1;
+    // ---- why this card: a row for each word of the type, like the moves on the front: the word on the left, the number
+    //      behind it on the right, in the name's order (when, then what). Centred between the tiles and the footer's capitals.
+    const why = d.reasons || [["Why this card", (d.why || []).join(" ")]], tEnd = box(tiles.lang)[1] + RH;
+    const wTop = Math.round(tEnd + (951 - tEnd - (17.3 + (why.length - 1) * 48 + 5.2)) / 2);
+    why.forEach(([w, t], i) => { const b = wTop + 17.3 + i * 48; if (i) { o.strokeStyle = "rgba(26,26,31,0.14)"; o.lineWidth = 1; o.beginPath(); o.moveTo(M, b - 30); o.lineTo(W - M, b - 30); o.stroke(); }
+      ts("heading"); const ww = o.measureText(w).width; o.fillText(w, M, b); ts("body"); o.textAlign = "right"; o.fillText(clipTo(o, t, W - 2 * M - ww - 24), W - M, b); o.textAlign = "left"; });
+    o.letterSpacing = "0px";
+    label((d.footer || `${d.window} · GitHub`), M, 960, { soft: true }); label(d.serialText || serial(d), W - M, 960, { soft: true, right: true });
     };
     // ---- the edge: a lit bevel on the top left, a darker turn on the bottom right
     const edge = (o) => {
@@ -445,5 +484,5 @@
     ctx.putImageData(img, 0, 0);
   }
 
-  global.BuilderCards = { W, H, RHYTHMS, NOUNS, front, frontDark, back, hourLabel, grain, rng, valueNoise };
+  global.BuilderCards = { W, H, RHYTHMS, NOUNS, front, frontDark, back, hourLabel, grain, rng, valueNoise, CT, SOFT, typeset, wrap, clipTo };
 })(typeof window !== "undefined" ? window : globalThis);

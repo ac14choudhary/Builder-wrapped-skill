@@ -17,7 +17,7 @@
   const lum = (r, g2, b) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g2) + 0.0722 * f(b); };
   const hexRGB = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const mk = () => { const c = document.createElement("canvas"); c.width = W; c.height = H; return c; };
-  const mono = (o, t, x, y, align = "left", color = INK) => { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; o.fillStyle = color; o.textAlign = align; o.fillText(t, x, y); const w = o.measureText(t).width; o.letterSpacing = "0px"; o.textAlign = "left"; return w; };
+  const mono = (o, t, x, y, align = "left", color = INK) => { g.BuilderCards.typeset(o, "label"); o.fillStyle = color; o.textAlign = align; o.fillText(t, x, y); const w = o.measureText(t).width; o.letterSpacing = "0px"; o.textAlign = "left"; return w; };
   function fit(o, text, font, sizes, maxW) { for (const s of sizes) { o.font = font(s); if (o.measureText(text).width <= maxW) return s; } return sizes[sizes.length - 1]; }
 
   /** soft mesh gradient in the rhythm's inks: overlapping radial blobs on a base ink (paper-grain-gradient look) */
@@ -87,28 +87,38 @@
   }
   /** name + XP on the top row (and the type line in classic). In card units, so the context may be scaled. */
   function nameRow(o, d, T, topInk, grad) {
-    const base = grad ? 104 : 112, big = 55;
+    const base = grad ? 104 : 112, big = g.BuilderCards.CT.display.s, ts = (r, f, z) => g.BuilderCards.typeset(o, r, f, z);
     if (!grad) {
       mono(o, `${T.label} TYPE`, M, 56);
-      if (d.example) { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.strokeStyle = INK; o.lineWidth = 1.25; o.beginPath(); o.roundRect(W - M - tw - 16, 40, tw + 16, 24, 12); o.stroke(); mono(o, "EXAMPLE STATS", W - M - 8, 56, "right"); }
+      if (d.example) { g.BuilderCards.typeset(o, "label"); const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.strokeStyle = INK; o.lineWidth = 1.25; o.beginPath(); o.roundRect(W - M - tw - 16, 40, tw + 16, 24, 12); o.stroke(); mono(o, "EXAMPLE STATS", W - M - 8, 56, "right"); }
       else mono(o, d.stage, W - M, 56, "right");
     }
-    o.font = `italic 400 ${big}px ${F.serif}`; const xs = String(d.xp), xw = o.measureText(xs).width; o.fillStyle = topInk; o.textAlign = "right"; let xpW;
-    if (grad) { o.font = `600 22px ${F.sans}`; const lw = o.measureText("XP").width; o.fillText("XP", W - M, base); o.font = `italic 400 ${big}px ${F.serif}`; o.fillText(xs, W - M - lw - 8, base); o.textAlign = "left"; xpW = xw + lw + 8; }
+    ts("display", "serifI"); const xs = String(d.xp), xw = o.measureText(xs).width; o.fillStyle = topInk; o.textAlign = "right"; let xpW;
+    if (grad) { ts("heading"); const lw = o.measureText("XP").width; o.fillText("XP", W - M, base); ts("display", "serifI"); o.fillText(xs, W - M - lw - 8, base); o.textAlign = "left"; xpW = xw + lw + 8; }
     else { o.fillText(xs, W - M - 30, base); o.textAlign = "left"; mono(o, "XP", W - M, base, "right"); xpW = xw + 30; }
-    const ns = fit(o, d.name, (s) => `600 ${s}px ${F.sans}`, [55, 44, 35], W - 2 * M - xpW - 32); o.font = `600 ${ns}px ${F.sans}`; o.letterSpacing = `${(-0.025 * ns).toFixed(1)}px`; o.fillStyle = topInk; o.fillText(d.name, M, base); o.letterSpacing = "0px";
+    let ns = big; for (const z of [big, 48, 40]) { ns = z; ts("display", null, z); if (o.measureText(d.name).width <= W - 2 * M - xpW - 32) break; }
+    ts("display", null, ns); o.fillStyle = topInk; o.fillText(d.name, M, base); o.letterSpacing = "0px";
   }
-  /** moves, weakness, flavour and footer: the bottom half, identical in every version (card units too) */
+  /** moves, weakness, flavour and footer: the lower half, the same in every version (card units too). On the type scale
+      (cards.js CT): a row is its name (heading) with its second line (caption) 28 below and its figure on the right; the
+      weakness is a fourth row, built like a move. The rows start just under the picture, where the veil has turned it to
+      paper, and sit 68 apart with a hairline halfway between; a last hairline closes them, and the flavour line (one line of
+      body in the serif) is centred between that hairline and the footer's capitals, with clear room on both sides. */
   function lowerType(o, d, T, ink, soft, rule, grad) {
-    d.moves.forEach((m, i) => { const b = 652 + i * 64;
-      if (i) { o.strokeStyle = rule; o.lineWidth = 1; o.beginPath(); o.moveTo(M, b - 36); o.lineTo(W - M, b - 36); o.stroke(); }
-      o.fillStyle = ink; o.font = `600 22px ${F.sans}`; o.fillText(m.name, M, b); o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(m.text, M, b + 20);
-      o.fillStyle = ink; o.textAlign = "right"; o.font = `600 35px ${F.sans}`; o.letterSpacing = "-0.7px"; o.fillText(m.value, W - M, b + 10); o.letterSpacing = "0px"; o.textAlign = "left"; });
-    const lw2 = mono(o, "WEAKNESS", M, 844, "left", ink); o.fillStyle = ink; o.font = `600 14px ${F.sans}`; o.fillText(d.weakness[0], M + lw2 + 16, 844);
-    const vw = o.measureText(d.weakness[0]).width; o.fillStyle = soft; o.font = `400 14px ${F.sans}`; o.fillText(`· ${d.weakness[1]}`, M + lw2 + 16 + vw + 6, 844);
-    o.fillStyle = ink; o.font = `italic 400 18px ${F.serif}`; const words = d.flavor.split(" "), lines = []; let cur = "";
-    for (const w of words) { const t = cur ? cur + " " + w : w; if (o.measureText(t).width > W - 2 * M && cur) { lines.push(cur); cur = w; } else cur = t; } lines.push(cur);
-    lines.slice(0, 2).forEach((l, j) => o.fillText(l, M, 888 + j * 22));
+    const B = g.BuilderCards, ts = (r, f, z) => B.typeset(o, r, f, z);
+    const hair = (y) => { o.strokeStyle = rule; o.lineWidth = 1; o.beginPath(); o.moveTo(M, y); o.lineTo(W - M, y); o.stroke(); };
+    const row = (name, text, value, b) => {
+      ts("figure"); const room = W - 2 * M - (value ? o.measureText(value).width + 24 : 0);
+      o.fillStyle = ink; ts("heading"); o.fillText(B.clipTo(o, name, room), M, b);
+      o.fillStyle = soft; ts("caption"); o.fillText(B.clipTo(o, text, room), M, b + 28);
+      if (value) { o.fillStyle = ink; ts("figure"); o.textAlign = "right"; o.fillText(value, W - M, b + 21); o.textAlign = "left"; } // centred on the name and its second line
+      o.letterSpacing = "0px";
+    };
+    const [wDay, wRest = ""] = d.weakness || [], wm = /^(\S+×)\s+(.*)$/.exec(wRest); // "0.27× a Sunday" → "0.27×", "a Sunday"
+    const rows = [...d.moves.map((m) => [m.name, m.text, m.value]), ["Weakness", wm ? `${wDay}, against ${wm[2]}` : `${wDay} · ${wRest}`, wm ? wm[1] : ""]];
+    rows.forEach((r, i) => { const b = 637 + i * 68; if (i) hair(b - 27); row(r[0], r[1], r[2], b); });
+    hair(882);
+    o.fillStyle = ink; ts("body", "serifI"); o.fillText(B.wrap(o, d.flavor, W - 2 * M, 1)[0] || "", M, 922); o.letterSpacing = "0px";
     footer(o, d, T, ink, soft, grad);
   }
   const GRAD = { bleed: 1, frame: 1, fade: 1, dusk: 1 };
@@ -143,7 +153,7 @@
     else { const img = await loadImg(d.art[view] || d.art[0]); if (grad && !dusk) { o.globalCompositeOperation = "multiply"; o.drawImage(unprint(img, ww, wh), wx, wy); o.globalCompositeOperation = "source-over"; } else { const s = Math.max(ww / img.width, wh / img.height), iw = img.width * s, ih = img.height * s; o.drawImage(img, wx + (ww - iw) / 2, wy + (wh - ih) / 2, iw, ih); } }
     o.restore();
     if (!grad || variant === "frame" || dusk) { o.strokeStyle = dusk ? PAPER : INK; o.lineWidth = 1.5; o.beginPath(); o.roundRect(wx, wy, ww, wh, rad); o.stroke(); }
-    if (grad && d.example) { o.font = `500 12px ${F.mono}`; o.letterSpacing = "0.8px"; const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.fillStyle = PAPER; o.beginPath(); o.roundRect(wx + 16, wy + 16, tw + 20, 24, 12); o.fill(); o.strokeStyle = INK; o.lineWidth = 1.25; o.stroke(); mono(o, "EXAMPLE STATS", wx + 26, wy + 32, "left", INK); }
+    if (grad && d.example) { g.BuilderCards.typeset(o, "label"); const tw = o.measureText("EXAMPLE STATS").width; o.letterSpacing = "0px"; o.fillStyle = PAPER; o.beginPath(); o.roundRect(wx + 16, wy + 16, tw + 20, 24, 12); o.fill(); o.strokeStyle = INK; o.lineWidth = 1.25; o.stroke(); mono(o, "EXAMPLE STATS", wx + 26, wy + 32, "left", INK); }
     lowerType(o, d, T, ink, soft, rule, grad);
     g.BuilderCards.grain(o, d.xp + (view === "stats" ? 99 : view) + variant.length, (grad ? 20 : 16) / 255);
     // re-clip the corners so the grain doesn't print outside the card

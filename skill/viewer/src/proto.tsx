@@ -42,6 +42,17 @@ const WB = { textWrap: "balance" } as unknown as CSSProperties; const WP = { tex
 const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:51 PM" together
 const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
 const EASE = "cubic-bezier(.2,.8,.2,1)";
+// The same curve as a function of time, for motion drawn frame by frame (the AI tools ring's sweep), and its inverse:
+// when the curve reaches a given progress
+function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx, cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const X = (u: number) => ((ax * u + bx) * u + cx) * u, Y = (u: number) => ((ay * u + by) * u + cy) * u;
+  return (t: number) => { if (t <= 0) return 0; if (t >= 1) return 1; let lo = 0, hi = 1, u = t;
+    for (let i = 0; i < 28; i++) { const x = X(u); if (Math.abs(x - t) < 1e-6) break; if (x < t) lo = u; else hi = u; u = (lo + hi) / 2; }
+    return Y(u); };
+}
+const EASE_FN = bezier(0.2, 0.8, 0.2, 1);
+const easeAt = (s: number) => { let lo = 0, hi = 1; for (let i = 0; i < 28; i++) { const m = (lo + hi) / 2; if (EASE_FN(m) < s) lo = m; else hi = m; } return hi; };
 const SW = 390, SH = 844, M = 32;
 // ---- Formats. Vertical is the phone story (390 x 844). Square (764 x 764) and Wide, on a wide window, set each
 // frame in two columns of the same 326 px: the headline and footnote on the left, the frame's picture on the right.
@@ -117,7 +128,8 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
 }
 
 type FxCtl = { hold: (p: number) => void; burst: () => void; pocket: (hw: number, hh: number) => void };
-type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean; hold: () => void; back: boolean; setBack: (b: boolean) => void; pose: CardPose };
+type FrameCtx = { fx: FxCtl; light: boolean; unlock: () => void; next: () => void; replay: () => void; card: CardSlotProps; reduced: boolean; expand: (from: DOMRect) => void; focused: boolean; hold: () => void; back: boolean; setBack: (b: boolean) => void; pose: CardPose;
+  rec: boolean; recEnd: () => void; record: (m: "share" | "save") => void; video: ShareVid | null; after: null | "share" | "save"; clearAfter: () => void }; // the story video (ShareSheet, startRec)
 // The card's side and tilt, shared by the story's card and the enlarged one, so opening or closing it keeps the side and
 // the view you were looking at (a turn caught halfway settles on the nearer view) and it moves on from there
 type CardPose = { ry: number };
@@ -522,8 +534,9 @@ function FrameHours(c: FrameCtx) {
   const pick = (h: number) => { if (rev) return; setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 760); };
   const max = Math.max(1, ...D.hours), DOTS = 18; const PK = D.peakHour;
   const two = FMT.two;
+  useEffect(() => { if (!c.rec) return undefined; const id = window.setTimeout(() => { setRev(true); c.unlock(); }, VID_HOURS_MS); return () => window.clearTimeout(id); }, []); // recording the story video
   // Skip sits by the question: top right on the phone story, under the question in two columns (inside its clearing)
-  const skip = !rev && guess === null ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), ...(two ? { display: "inline-block", margin: "16px -8px -8px" } : { position: "absolute", right: 0, top: 0, margin: -8 }), padding: 8, cursor: "pointer" }}>Skip</button> : null;
+  const skip = !rev && guess === null && !c.rec ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), ...(two ? { display: "inline-block", margin: "16px -8px -8px" } : { position: "absolute", right: 0, top: 0, margin: -8 }), padding: 8, cursor: "pointer" }}>Skip</button> : null;
   return <div style={two ? { position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", columnGap: FMT.gap, alignItems: "center" } : { position: "absolute", left: M, right: M, top: 88, bottom: 48 }}>
     <div data-ko="1" style={{ height: two ? "auto" : 104, alignSelf: two ? "start" : undefined }}>
       <Label style={{ paddingRight: !rev && guess === null && !two ? 56 : 0 }}>{`When you ship · ${D.tz.long}`}</Label>
@@ -608,8 +621,8 @@ function FrameAgents(c: FrameCtx) {
     <Fade d={1400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.agentsSub}</div></Fade>
   </Shell>;
 }
-// Harness ring: each AI tool's share of the days it was used, drawn from twelve o'clock in one eased sweep, its mark in a
-// chip of its segment's colour just outside (a harness with no mark gets its initial). The legend carries the same chips.
+// Harness ring: each AI tool's share of the days it was used, drawn from twelve o'clock in one sweep, its mark in a chip
+// of its segment's colour just outside (a harness with no mark gets its initial). The legend carries the same chips.
 const RING_INK = [INK.ember, INK.amber, INK.cool, INK.paper, "#9A948C"]; // solid, so a dark mark on any of them clears 4.5:1
 const pcts = (v: number[]) => { const t = v.reduce((a: number, b: number) => a + b, 0) || 1, raw = v.map((x: number) => (x / t) * 100), fl = raw.map((x: number) => Math.floor(x)); let left = 100 - fl.reduce((a: number, b: number) => a + b, 0);
   raw.map((x: number, i: number) => [x - fl[i], i]).sort((a: number[], b: number[]) => b[0] - a[0]).forEach(([, i]: number[]) => { if (left > 0) { fl[i]++; left--; } }); return fl; }; // whole percents that add up to 100
@@ -617,28 +630,42 @@ type Tool = { name: string; days: number; events: number; unit: string };
 function Chip(p: { name: string; i: number; size: number }) {
   return <span style={{ width: p.size, height: p.size, borderRadius: p.size / 2, flex: "none", background: RING_INK[p.i % RING_INK.length], color: INK.base, display: "flex", alignItems: "center", justifyContent: "center" }}><Logo k={TOOL_LOGO[p.name]} name={p.name} size={Math.round(p.size * 0.56)} /></span>;
 }
-function HarnessRing(p: { tools: Tool[]; size: number; pct: number[] }) {
-  const S = p.size, C = S / 2, chip = 40, sw = S > 300 ? 24 : 20, R = C - chip - 10 - sw / 2, on = useLater(500), T = 1300;
+function HarnessRing(p: { tools: Tool[]; size: number; pct: number[]; reduced: boolean }) {
+  const S = p.size, C = S / 2, chip = 40, sw = S > 300 ? 24 : 20, R = C - chip - 10 - sw / 2, on = useLater(500), T = 1400;
   const n = p.tools.length, L = 2 * Math.PI * R, gap = n > 1 ? 3 / 360 : 0; // a little ring left open between segments
   // a tool with a sliver of the days still gets a short pill of its own (its two round ends and 4 px between them), so
   // small segments never shrink to dots that run into each other and their chips stay beside them; the legend keeps the
   // true percentages
   const share = spans(p.tools.map((t: Tool) => t.days), n > 1 ? gap + (sw + 4) / L : 0);
-  const inv = (s: number) => 1 - Math.cbrt(1 - Math.min(1, Math.max(0, s))); // when an ease-out sweep reaches s of the ring
   const at = (a: number, r: number) => { const th = a * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(th) * r, C + Math.sin(th) * r]; };
-  let cum = 0; const segs = share.map((f: number) => { const a0 = cum; cum += f; return { a0, a1: cum }; });
+  // each segment's drawn line runs s0 to s1, inside its share a0 to a1 by half the gap and its round end at each side
+  const cap = sw / 2 / L; let cum = 0;
+  const segs = share.map((f: number) => { const a0 = cum; cum += f; let s0 = a0 + gap / 2 + cap, s1 = cum - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + cum) / 2; if (s1 - s0 > 0.999) s1 = s0 + 0.999; return { a0, a1: cum, s0, s1 }; });
   const Rc = R + sw / 2 + 10 + chip / 2, sep = (chip + 8) / (2 * Math.PI * Rc); const mids = segs.map((g: { a0: number; a1: number }) => (g.a0 + g.a1) / 2);
   for (let k = 0; k < 24 && mids.length > 1; k++) for (let i = 0; i < mids.length; i++) { const j = (i + 1) % mids.length; let d = mids[j] - mids[i]; if (j === 0) d += 1; if (d < sep) { const push = (sep - d) / 2; mids[i] -= push; mids[j] += push; } } // keep chips from touching
   const path = (a0: number, a1: number) => { if (n === 1) { const [x0, y0] = at(0, R), [x1, y1] = at(0.5, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 1 1 ${x1.toFixed(2)} ${y1.toFixed(2)}A${R} ${R} 0 1 1 ${x0.toFixed(2)} ${y0.toFixed(2)}`; } // one tool: a closed ring, no seam where its ends meet
-    const cap = sw / 2 / L; let s0 = a0 + gap / 2 + cap, s1 = a1 - gap / 2 - cap; if (s1 <= s0) s0 = s1 = (a0 + a1) / 2;
-    if (s1 - s0 > 0.999) s1 = s0 + 0.999; const [x0, y0] = at(s0, R), [x1, y1] = at(s1, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${s1 - s0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+    const [x0, y0] = at(a0, R), [x1, y1] = at(a1, R); return `M${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${a1 - a0 > 0.5 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+  // One sweep from twelve o'clock on the story's curve (EASE), drawn frame by frame so its speed carries across the
+  // segments: it starts quick and slows into place. Each segment's round end leads at the sweep: its first dot fades in
+  // as the sweep crosses it (no pop, no wait at a joint), then the line grows from it.
+  const segEl = useRef<(SVGPathElement | null)[]>([]);
+  useEffect(() => {
+    if (!on) return undefined;
+    const show = (P: number) => segs.forEach((g: { s0: number; s1: number }, i: number) => { const el = segEl.current[i]; if (!el) return;
+      const o = clampN((P - (n === 1 ? 0 : g.s0 - cap)) / (2 * cap), 0, 1), f = n === 1 ? P : clampN((P - g.s0 - cap) / Math.max(1e-6, g.s1 - g.s0), 0, 1);
+      el.style.strokeDashoffset = String(1 - Math.max(f, 1e-4)); el.style.opacity = String(o); }); // a hair of line, so the dot shows while it fades in
+    if (p.reduced) { show(1); return undefined; }
+    let raf = 0, t0 = -1; // timed from its first frame, on the frames' own clock
+    const step = (now: number) => { if (t0 < 0) t0 = now; const t = Math.min(1, (now - t0) / T); show(EASE_FN(t)); if (t < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
+  }, [on]);
+  const done = (g: { s1: number }) => (p.reduced ? 0 : Math.round(T * easeAt(n === 1 ? 1 : g.s1 + cap)) + 60); // when the sweep finishes a segment, its chip comes in
   const T9 = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
   return <svg data-ko="1" role="img" aria-label={`Share of the days each AI tool was used: ${p.tools.map((t: Tool, i: number) => `${t.name} ${p.pct[i]}%`).join(", ")}`} width={S} height={S} viewBox={`0 0 ${S} ${S}`} style={{ display: "block", overflow: "visible", alignSelf: "center" }}>
     <circle cx={C} cy={C} r={R} fill="none" stroke="rgba(244,237,228,0.08)" strokeWidth={sw} />
-    {segs.map((g: { a0: number; a1: number }, i: number) => { const d0 = T * inv(g.a0), d1 = T * inv(g.a1);
-      return <path key={i} d={path(g.a0, g.a1)} fill="none" stroke={RING_INK[i % RING_INK.length]} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ opacity: on ? 1 : 0, transition: `stroke-dashoffset ${Math.max(1, d1 - d0).toFixed(0)}ms linear ${d0.toFixed(0)}ms, opacity 1ms linear ${d0.toFixed(0)}ms` }} />; })}
-    {segs.map((g: { a0: number; a1: number }, i: number) => { const [x, y] = at(mids[i], Rc), t = p.tools[i];
-      return <g key={`c${i}`} style={{ opacity: on ? 1 : 0, transform: on ? "scale(1)" : "scale(0.6)", transformOrigin: `${x}px ${y}px`, transition: `opacity 360ms ${EASE} ${(T * inv(g.a1) + 60).toFixed(0)}ms, transform 520ms ${EASE} ${(T * inv(g.a1) + 60).toFixed(0)}ms` }}>
+    {segs.map((g: { s0: number; s1: number }, i: number) => <path key={i} ref={(el: SVGPathElement | null) => { segEl.current[i] = el; }} d={path(g.s0, g.s1)} fill="none" stroke={RING_INK[i % RING_INK.length]} strokeWidth={sw} strokeLinecap="round" pathLength={1} strokeDasharray="1 2" strokeDashoffset={1} style={{ opacity: 0 }} />)}{/* the gap twice the line, so no next dash sits at its end as a dot */}
+    {segs.map((g: { s1: number }, i: number) => { const [x, y] = at(mids[i], Rc), t = p.tools[i];
+      return <g key={`c${i}`} style={{ opacity: on ? 1 : 0, transform: on || p.reduced ? "scale(1)" : "scale(0.6)", transformOrigin: `${x}px ${y}px`, transition: `opacity 360ms ${EASE} ${done(g)}ms, transform 520ms ${EASE} ${done(g)}ms` }}>
         <foreignObject x={x - chip / 2} y={y - chip / 2} width={chip} height={chip}><Chip name={t.name} i={i} size={chip} /></foreignObject></g>; })}
     <text x={C} y={C - 3} textAnchor="middle" style={{ ...T9, fill: "rgba(244,237,228,0.86)", opacity: on ? 1 : 0, transition: "opacity 500ms 300ms" }}>BY DAYS</text>
     <text x={C} y={C + 13} textAnchor="middle" style={{ ...T9, fill: "rgba(244,237,228,0.86)", opacity: on ? 1 : 0, transition: "opacity 500ms 300ms" }}>USED</text>
@@ -646,7 +673,7 @@ function HarnessRing(p: { tools: Tool[]; size: number; pct: number[] }) {
 }
 function FrameTools(c: FrameCtx) {
   const tools: Tool[] = D.aiTools.slice(0, 5), pct = pcts(tools.map((t: Tool) => t.days)), many = tools.length > 3;
-  const ring = <HarnessRing tools={tools} pct={pct} size={FMT.two ? 326 : many ? 260 : 300} />;
+  const ring = <HarnessRing tools={tools} pct={pct} size={FMT.two ? 326 : many ? 260 : 300} reduced={c.reduced} />;
   const legend = <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: many ? 12 : 20 }}>
     {tools.map((t: Tool, i: number) => <Fade key={t.name} d={400 + i * 140} y={16}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
@@ -834,6 +861,7 @@ const ICON: Record<string, string> = {
   copy: "M5.6 5.6V3.4c0-.5.4-.9.9-.9h6.1c.5 0 .9.4.9.9v6.1c0 .5-.4.9-.9.9h-2.2M3.4 5.6h6.1c.5 0 .9.4.9.9v6.1c0 .5-.4.9-.9.9H3.4a.9.9 0 0 1-.9-.9V6.5c0-.5.4-.9.9-.9z",
   check: "M3.6 8.3 6.6 11.2 12.4 5",
   link: "M6.9 9.1l2.2-2.2M7.6 4.4l.9-.9a2.5 2.5 0 0 1 3.5 3.5l-.9.9M8.4 11.6l-.9.9A2.5 2.5 0 0 1 4 9l.9-.9",
+  video: "M2.6 4.6h7.2c.5 0 .9.4.9.9v5c0 .5-.4.9-.9.9H2.6a.9.9 0 0 1-.9-.9v-5c0-.5.4-.9.9-.9zM10.7 7.1l3.6-2.1v6l-3.6-2.1",
 };
 function Icon(p: { d: string; size?: number }) {
   const s = p.size || 16;
@@ -947,23 +975,33 @@ function FrameRing(c: FrameCtx) {
   return <Shell center>{head}{ring}{key}</Shell>; // centre only acts in square and wide
 }
 function FrameCard(c: FrameCtx) {
-  const [toast, setToast] = useState(""); const [sheet, setSheet] = useState<null | "share" | "save">(null);
+  const [toast, setToast] = useState(""); const [sheet, setSheet] = useState<null | "share" | "save">(null); const [first, setFirst] = useState<SharePick>("card");
   const set = useShareSet(c.card); const slot = useRef<HTMLDivElement | null>(null); const tid = useRef(0);
   const say = (s: string) => { setToast(s); window.clearTimeout(tid.current); tid.current = window.setTimeout(() => setToast(""), 2600); };
   const expand = () => { const el = slot.current && slot.current.querySelector("[data-card-slot]"); if (el) c.expand(el.getBoundingClientRect()); };
+  // Recording the story video, this frame is its end: the card comes in and turns to its second view on its own, flips
+  // to its back, and the recording stops. Where the buttons were, the words carry the link, as the shared images do.
+  const filmEnd = useRef(c.rec).current, filming = filmEnd && c.rec; // the buttons come back once the recording stops
+  useEffect(() => { if (!filmEnd) return undefined; const a = window.setTimeout(() => c.setBack(true), VID_FLIP_MS), b = window.setTimeout(() => c.recEnd(), VID_END_MS);
+    return () => { window.clearTimeout(a); window.clearTimeout(b); }; }, []);
+  // a finished video comes back here: Save keeps it at once, Share opens on it
+  useEffect(() => { if (!c.after || !c.video) return; const m = c.after, v = c.video; c.clearAfter();
+    if (m === "save") { try { saveFile(v); say("Video saved"); } catch (e) { say("Save isn't available here"); } } else { setFirst("video"); setSheet("share"); } }, [c.after, c.video]);
+  const link = REPO_SHOW.slice(0, REPO_SHOW.lastIndexOf("/") + 1);
   return <>
     <Shell center>
-      <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{cardViews(c.card) > 1 ? "Tilt for two views. Tap to flip." : "Tap to flip."}</div></Fade>
+      <Fade d={100} ko><Label light>{`That’s a wrap · ${D.year}`}</Label><div style={{ ...TS.lead, color: INK.riso, marginTop: 16 }}>{filming ? "Make your own Builder Wrapped." : cardViews(c.card) > 1 ? "Tilt for two views. Tap to flip." : "Tap to flip."}</div></Fade>
       <Fade d={300} y={48} style={{ alignSelf: "center" }}><div ref={slot} style={{ opacity: c.focused ? 0 : 1 }}>
-        <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular side={c.back} onFlip={c.setBack} pose={c.pose} still={c.focused} corner={(turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
+        <CardSlot card={c.card} w={FMT.two ? 272 : 256} light flip lenticular side={c.back} onFlip={c.setBack} pose={c.pose} still={c.focused} corner={filming ? undefined : (turning: boolean) => <CornerBtn label="Expand the card" on={expand} hide={turning} />} />
       </div></Fade>
-      <Fade d={800} ko><div style={{ display: "flex", gap: 8, width: FMT.two ? 326 : undefined }}>
-        <PressBtn label="Share" icon="share" on={() => setSheet("share")} primary grow={1.5} />
-        <PressBtn label="Save" icon="save" on={() => setSheet("save")} />
+      {filming ? <Fade d={800} ko><div style={{ ...TS.label, textTransform: "none", letterSpacing: "0.02em", lineHeight: "20px", color: "rgba(26,26,31,0.8)", textAlign: "center" }}><div>{link}</div><div>{REPO_SHOW.slice(link.length)}</div></div></Fade>
+      : <Fade d={800} ko><div style={{ display: "flex", gap: 8, width: FMT.two ? 326 : undefined }}>
+        <PressBtn label="Share" icon="share" on={() => { setFirst("card"); setSheet("share"); }} primary grow={1.5} />
+        <PressBtn label="Save" icon="save" on={() => { setFirst("card"); setSheet("save"); }} />
         <IconBtn icon="replay" label="Replay the story" on={c.replay} /></div>
-        <div role="status" style={{ ...TS.label, color: "rgba(26,26,31,0.8)", height: 16, marginTop: 16 }}>{toast}</div></Fade>
+        <div role="status" style={{ ...TS.label, color: "rgba(26,26,31,0.8)", height: 16, marginTop: 16 }}>{toast}</div></Fade>}
     </Shell>
-    {sheet ? <ShareSheet mode={sheet} set={set} reduced={c.reduced} say={say} onClose={() => setSheet(null)} /> : null}
+    {sheet ? <ShareSheet mode={sheet} set={set} first={first} video={c.video} record={c.record} reduced={c.reduced} say={say} onClose={() => setSheet(null)} /> : null}
   </>;
 }
 function PressBtn(p: { label: string; on: () => void; primary?: boolean; icon?: string; grow?: number }) {
@@ -990,6 +1028,32 @@ function CornerBtn(p: { label: string; on: () => void; hide?: boolean }) {
 // ---- Share images, painted on canvas from the story's data (no page capture, so they look the same in every browser)
 type ShareImg = { name: string; url: string; file: File | null };
 type ShareSet = { card: ShareImg; back: ShareImg };
+// ---- The story video. The page records itself: the browser's own capture of this tab (it asks first), held to the
+// story's stage alone (Element Capture, so nothing else on the screen gets in, not even this page's own controls), into a
+// file made by the browser's recorder. Nothing is sent anywhere: the frames go from the tab to the recorder to a file on
+// this computer, the capture ends with the recording, and the file leaves only when its person saves or shares it.
+type ShareVid = ShareImg & { file: File; ms: number; w: number; h: number };
+type SharePick = "card" | "back" | "video";
+type RecRun = { el: HTMLElement; stream: MediaStream; mr: MediaRecorder | null; chunks: Blob[]; t0: number; mode: "share" | "save"; type: [string, string]; ended: boolean; timers: number[]; tick: number; w: number; h: number };
+// MP4 (H.264) first: it opens everywhere and every network takes it. WebM where a browser has no MP4 recorder.
+const VID_TYPES: [string, string][] = [["video/mp4;codecs=avc1", "mp4"], ["video/mp4", "mp4"], ["video/webm;codecs=vp9", "webm"], ["video/webm;codecs=vp8", "webm"], ["video/webm", "webm"]];
+function vidType(): [string, string] | null {
+  try { if (typeof MediaRecorder === "undefined") return null; for (const t of VID_TYPES) if (MediaRecorder.isTypeSupported(t[0])) return t; } catch (e) { /* no recorder */ }
+  return null;
+}
+// Offered where the browser can capture this tab and hold the capture to one element: Chrome, Edge and other Chromium
+// browsers on a computer (Element Capture, from version 132). Elsewhere the video isn't shown.
+const CAN_RECORD = (() => { try { const md = navigator.mediaDevices as (MediaDevices & { getDisplayMedia?: unknown }) | undefined; return !!(md && md.getDisplayMedia && "RestrictionTarget" in window && vidType()); } catch (e) { return false; } })();
+// Its timing: the recorder starts as the start frame comes in (after the turn out of the card); the orb stands a moment,
+// then fills by itself; Guess your hour shows its question, then its answer; the card turns, flips, and the video ends.
+const VID_PRE_MS = 1200, VID_LEAD_MS = 1400, VID_HOURS_MS = 1600, VID_FLIP_MS = 6400, VID_END_MS = 10400;
+function vidMs(): number {
+  let ms = VID_LEAD_MS + 1800 + 520 + VID_END_MS; // the orb, its fill and burst, the card's end
+  FRAMES.forEach((f: FrameDef, i: number) => { if (!i) return; ms += f.dur; if (f.scene !== FRAMES[i - 1].scene) ms += HOLD_MS[SCENE_TRANS[f.scene]] || 620; if (f.wait) ms += VID_HOURS_MS; });
+  return ms;
+}
+const clock = (ms: number) => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+function saveFile(f: { url: string; name: string }) { const a = document.createElement("a"); a.href = f.url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); }
 type Glow3 = { c: number[]; x: number; y: number; r: number; a: number };
 type Painter = { g: CanvasRenderingContext2D; ops: (() => void)[]; ko: number[][] };
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -1030,16 +1094,6 @@ function put(P: Painter, s: string, x: number, y: number, font: string, px: numb
     if (!ls) { g.fillText(s, x0, y); return; } let xx = x0; for (const ch of chars) { g.fillText(ch, xx, y); xx += g.measureText(ch).width + ls; } });
   return w;
 }
-function wrapTo(g: CanvasRenderingContext2D, s: string, font: string, max: number): string[] {
-  g.font = font; const out: string[] = []; let cur = "";
-  for (const w of s.split(/\s+/)) { const t = cur ? `${cur} ${w}` : w; if (!cur || g.measureText(t).width <= max) cur = t; else { out.push(cur); cur = w; } }
-  if (cur) out.push(cur); return out;
-}
-// the largest size from px down to min that keeps s within `lines` lines of max (cut after that)
-function fitText(g: CanvasRenderingContext2D, s: string, weight: number, px: number, max: number, lines: number, min: number): [number, string[]] {
-  for (let f = px; f > min; f -= 2) { const l = wrapTo(g, s, PSANS(weight, f), max); if (l.length <= lines) return [f, l]; }
-  return [min, wrapTo(g, s, PSANS(weight, min), max).slice(0, lines)];
-}
 function brandGlyph(P: Painter, x: number, y: number, size: number, rgb: string) { // the chrome's 3×3 Bayer mark
   const order = [0, 5, 2, 7, 4, 1, 3, 8, 6]; const q = size / 11;
   P.ko.push([x - 14, y - 14, size + 28, size + 28]);
@@ -1057,13 +1111,14 @@ function finish(P: Painter, W: number, H: number, base: number[], glows: Glow3[]
 }
 // The fields' grain and strength (a scales every glow): fine and light, so the card and the words lead
 const FX_CARD = { pitch: 6, dot: 3, ink: 0.85, ramp: 64, a: 0.75 };
-// The card on the last frame's riso paper, 4:5
-function paintCardShare(img: HTMLImageElement): HTMLCanvasElement {
+// The card on the last frame's riso paper, 4:5: the line at the top, the card, the link under it. The front and the
+// back each get this one frame, the card at one size, so the two pictures are a pair.
+function paintShare(card: CanvasImageSource): HTMLCanvasElement {
   const W = 1080, H = 1350, X = 80; const [cv, P] = painter(W, H); const ink = "26,26,31";
   brandGlyph(P, X, 82, 30, ink);
   put(P, "BUILDER WRAPPED", X + 50, 108, PMONO(28), 28, `rgba(${ink},0.92)`, { ls: 0.08 });
   put(P, String(D.year), W - X, 108, PMONO(28), 28, `rgba(${ink},0.92)`, { ls: 0.08, right: true });
-  const cw = 620; drawCard(P, img, (W - cw) / 2, 170, cw, true);
+  const cw = 620; drawCard(P, card, (W - cw) / 2, 170, cw, true);
   put(P, "Make your own Builder Wrapped", X, 1176, PSANS(300, 52), 52, INK.riso);
   put(P, REPO_SHOW, X, 1240, PMONO(28), 28, `rgba(${ink},0.88)`);
   finish(P, W, H, [244, 239, 230], [{ c: [242, 92, 42], x: W * 0.08, y: H * 0.32, r: 560, a: 0.95 * FX_CARD.a }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.78, r: 540, a: 0.9 * FX_CARD.a }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.06, r: 400, a: 0.85 * FX_CARD.a }], FX_CARD);
@@ -1080,21 +1135,6 @@ function glossy(back: HTMLImageElement, lit: HTMLImageElement | null): CanvasIma
   y.drawImage(lit, 0, 0, w, h); y.globalCompositeOperation = "destination-in"; y.fillStyle = gr; y.fillRect(0, 0, w, h);
   x.drawImage(back, 0, 0, w, h); x.drawImage(t, 0, 0); return c;
 }
-// The card's back on the same riso paper, 9:16 for a story: their name as the heading, then the card as large as the
-// page allows between it and the link, so its numbers read. The front's picture has a header line; this one doesn't,
-// as the back's own top line already says BUILDER WRAPPED and the year, just under it.
-function paintBackShare(back: HTMLImageElement, lit: HTMLImageElement | null): HTMLCanvasElement {
-  const W = 1080, H = 1920, X = 80, CW = W - 2 * X; const [cv, P] = painter(W, H); const g = P.g; const ink = "26,26,31";
-  const [hf, hl] = fitText(g, `${D.name}’s year as a builder.`, 300, 72, CW, 2, 48); let y = 164;
-  hl.forEach((l: string, i: number) => { if (i) y += Math.round(hf * 1.12); put(P, l, X, y, PSANS(300, hf), hf, INK.riso); });
-  const top = y + Math.round(hf * 0.22) + 64, bottom = H - 174 - 38 - 72; // under the heading's last line; above the link, clear of the card's shadow
-  const cw = Math.min(CW, Math.floor(((bottom - top) * 720) / 1008)), ch = Math.round((cw * 1008) / 720);
-  drawCard(P, glossy(back, lit), (W - cw) / 2, top + Math.max(0, Math.round((bottom - top - ch) / 2)), cw, true);
-  put(P, "Make your own Builder Wrapped", X, H - 174, PSANS(300, 52), 52, INK.riso);
-  put(P, REPO_SHOW, X, H - 110, PMONO(28), 28, `rgba(${ink},0.88)`);
-  finish(P, W, H, [244, 239, 230], [{ c: [242, 92, 42], x: W * 0.06, y: H * 0.3, r: 640, a: 0.95 * FX_CARD.a }, { c: [31, 95, 122], x: W * 0.96, y: H * 0.8, r: 620, a: 0.9 * FX_CARD.a }, { c: [243, 199, 77], x: W * 0.9, y: H * 0.05, r: 460, a: 0.85 * FX_CARD.a }], FX_CARD);
-  return cv;
-}
 // Both images, painted once the card is: ready before Share is tapped, since a share sheet must open within the tap.
 function useShareSet(card: CardSlotProps): ShareSet | null {
   const [s, setS] = useState<ShareSet | null>(null);
@@ -1106,7 +1146,7 @@ function useShareSet(card: CardSlotProps): ShareSet | null {
       const load = (src: string) => new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = src; });
       const [img, back, lit] = await Promise.all([load(card.front), load(card.back), card.backLit ? load(card.backLit).catch(() => null) : Promise.resolve(null)]);
       const toImg = (cv: HTMLCanvasElement, name: string) => new Promise<ShareImg>((res) => cv.toBlob((b: Blob | null) => res(b ? { name, url: URL.createObjectURL(b), file: new File([b], name, { type: "image/png" }) } : { name, url: cv.toDataURL("image/png"), file: null }), "image/png"));
-      const out = { card: await toImg(paintCardShare(img), `builder-wrapped-${D.year}-card.png`), back: await toImg(paintBackShare(back, lit), `builder-wrapped-${D.year}-back.png`) };
+      const out = { card: await toImg(paintShare(img), `builder-wrapped-${D.year}-card.png`), back: await toImg(paintShare(glossy(back, lit)), `builder-wrapped-${D.year}-back.png`) };
       if (live) setS(out);
     })().catch((e: unknown) => console.error("share images", e));
     return () => { live = false; };
@@ -1114,90 +1154,117 @@ function useShareSet(card: CardSlotProps): ShareSet | null {
   return s;
 }
 // The choice sheet: the card's front or its back, each previewed as the image that goes out
-function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; reduced: boolean; say: (s: string) => void; onClose: () => void }) {
+function ShareSheet(p: { mode: "share" | "save"; set: ShareSet | null; first?: SharePick; video: ShareVid | null; record: (m: "share" | "save") => void; reduced: boolean; say: (s: string) => void; onClose: () => void }) {
   const [on, setOn] = useState(false); const panel = useRef<HTMLDivElement | null>(null); const back = useRef<Element | null>(null);
   const shut = useRef(() => { /* set below */ });
   shut.current = () => { setOn(false); window.setTimeout(() => { p.onClose(); const b = back.current as HTMLElement | null; if (b && b.focus) b.focus({ preventScroll: true }); }, p.reduced ? 60 : 240); };
   useEffect(() => {
     back.current = document.activeElement; MODAL.current = () => shut.current();
     const id = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)));
-    const first = panel.current && (panel.current.querySelector("[data-tile]") as HTMLElement | null); if (first) first.focus({ preventScroll: true });
+    const first = panel.current && ((panel.current.querySelector('[data-tile][aria-checked="true"]') || panel.current.querySelector("[data-tile]")) as HTMLElement | null); if (first) first.focus({ preventScroll: true });
     return () => { cancelAnimationFrame(id); MODAL.current = null; };
   }, []);
   const verb = p.mode === "share" ? "Share" : "Save";
   // Save downloads at once. Share picks an image, then where it goes: the device's own share sheet where it takes images;
   // otherwise the image goes onto the clipboard and the post opens with the caption and link filled in, to paste it into.
-  const share = p.mode === "share"; const [pick, setPick] = useState<"card" | "back">("card");
-  const sel = (): ShareImg | null => (p.set ? (pick === "card" ? p.set.card : p.set.back) : null);
-  const download = (img: ShareImg) => { const a = document.createElement("a"); a.href = img.url; a.download = img.name; document.body.appendChild(a); a.click(); a.remove(); };
+  // The story video, where this browser can record it, is a third choice: Save records it, then keeps it; Share picks it,
+  // records it on the word, then sends it the same ways, saved first where a post can't take it from the clipboard.
+  const share = p.mode === "share"; const [pick, setPick] = useState<SharePick>(p.first || "card"); const film = pick === "video";
+  const sel = (): ShareImg | null => (film ? p.video : p.set ? (pick === "card" ? p.set.card : p.set.back) : null);
+  const download = (img: ShareImg) => saveFile(img);
   const done = (s: string) => { p.say(s); shut.current(); };
-  const save = (img: ShareImg) => { try { download(img); done("Saved"); } catch (e) { done("Save isn't available here"); } };
+  const save = (img: ShareImg) => { try { download(img); done(img === p.video ? "Video saved" : "Saved"); } catch (e) { done("Save isn't available here"); } };
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean; share?: (d: { files?: File[]; title?: string; text?: string }) => Promise<void> };
-  const sys = !!(p.set && p.set.card.file && nav.share && nav.canShare && nav.canShare({ files: [p.set.card.file] }));
+  const sys = film ? !!(p.video && nav.share && nav.canShare && nav.canShare({ files: [p.video.file] })) : !!(p.set && p.set.card.file && nav.share && nav.canShare && nav.canShare({ files: [p.set.card.file] }));
   const copyImg = (img: ShareImg): Promise<boolean> => { // started inside the tap, as Safari and Chrome both require; false where a browser can't hold an image
     try { const CI = (window as unknown as { ClipboardItem?: new (d: Record<string, Blob>) => ClipboardItem }).ClipboardItem; if (img.file && CI && navigator.clipboard && navigator.clipboard.write) return navigator.clipboard.write([new CI({ "image/png": img.file })]).then(() => true, () => false); } catch (e) { /* no image clipboard */ }
     return Promise.resolve(false); };
-  const to = (url: string) => { const img = sel(); if (!img) return; const c = copyImg(img); window.open(url, "_blank", "noopener");
+  const to = (url: string) => { const img = sel(); if (!img) return;
+    if (film) { try { download(img); } catch (e) { /* nowhere to save */ } window.open(url, "_blank", "noopener"); done("Video saved · attach it to your post"); return; }
+    const c = copyImg(img); window.open(url, "_blank", "noopener");
     c.then((ok: boolean) => { if (!ok) { try { download(img); } catch (e) { /* nowhere to save */ } } done(ok ? "Image copied · paste it into your post" : "Image saved · attach it to your post"); }); };
   const q = encodeURIComponent(CAPTION);
-  const DEST: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }[] = [
+  const DEST: { k: string; label: string; name?: string; icon?: string; logo?: string; mono?: string; run: () => void }[] = [
     ...(sys ? [{ k: "sys", label: "Share…", icon: "share", run: () => { const img = sel(); if (img && img.file && nav.share) nav.share({ files: [img.file], text: CAPTION }) /* no title: some apps print it above the text, which already opens with it */.then(() => done("Shared"), (e: { name?: string }) => { if (!e || e.name !== "AbortError") p.say("The share sheet didn't open"); }); } }] : []),
-    { k: "copy", label: "Copy image", icon: "copy", run: () => { const img = sel(); if (!img) return; copyImg(img).then((ok: boolean) => { if (ok) done("Image copied"); else { try { download(img); } catch (e) { /* nowhere */ } done("This browser can't copy images · saved it instead"); } }); } },
+    film ? { k: "save", label: "Save", name: "Save video", icon: "save", run: () => { const v = sel(); if (v) save(v); } }
+    : { k: "copy", label: "Copy", name: "Copy image", icon: "copy", run: () => { const img = sel(); if (!img) return; copyImg(img).then((ok: boolean) => { if (ok) done("Image copied"); else { try { download(img); } catch (e) { /* nowhere */ } done("This browser can't copy images · saved it instead"); } }); } },
     { k: "x", label: "X", logo: "x", run: () => to(`https://x.com/intent/post?text=${q}`) },
     { k: "in", label: "LinkedIn", mono: "in", run: () => to(`https://www.linkedin.com/feed/?shareActive=true&text=${q}`) },
     { k: "threads", label: "Threads", logo: "threads", run: () => to(`https://www.threads.net/intent/post?text=${q}`) },
     { k: "bsky", label: "Bluesky", logo: "bluesky", run: () => to(`https://bsky.app/intent/compose?text=${q}`) },
-    ...(sys ? [] : [{ k: "link", label: "Copy link", icon: "link", run: () => { if (navigator.clipboard) navigator.clipboard.writeText(REPO_URL).then(() => done("Link copied"), () => p.say("The link didn't copy")); } }]),
+    ...(sys ? [] : [{ k: "link", label: "Link", name: "Copy the link", icon: "link", run: () => { if (navigator.clipboard) navigator.clipboard.writeText(REPO_URL).then(() => done("Link copied"), () => p.say("The link didn't copy")); } }]),
   ];
-  // Mobile: a sheet from the bottom. Square and wide: a dialog in the middle. Both images stand at one height, each at its own shape.
-  const two = FMT.two; const PH = two ? 232 : share ? 164 : 184;
+  // Mobile: a sheet from the bottom. Square and wide: a dialog in the middle. Spacing: 24 between the title, the choices
+  // and what to do; 12 between the choices.
+  const two = FMT.two;
   return <div data-interactive="1" role="dialog" aria-modal="true" aria-labelledby="bw-share-title" onKeyDown={(e: { key: string; shiftKey: boolean; preventDefault: () => void }) => trapTab(panel.current, e)} style={{ position: "absolute", inset: 0 }}>
     <div onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); shut.current(); }} style={{ position: "absolute", inset: 0, background: `rgba(244,239,230,${on ? 0.36 : 0})`, backdropFilter: `blur(${on ? 12 : 0}px)`, WebkitBackdropFilter: `blur(${on ? 12 : 0}px)`, transition: `background 280ms ${EASE}, backdrop-filter 280ms ${EASE}, -webkit-backdrop-filter 280ms ${EASE}` }} />
     <div ref={panel} style={{ position: "absolute", ...(two ? { left: "50%", top: "50%", width: 528 } : { left: 12, right: 12, bottom: 12 }), boxSizing: "border-box", padding: two ? 32 : 24, borderRadius: two ? 32 : 28, background: "#F7F2EA", boxShadow: "0 0 0 1px rgba(26,26,31,0.1), 0 24px 56px rgba(26,26,31,0.22)", transform: `${two ? "translate(-50%, -50%) " : ""}translateY(${on || p.reduced ? 0 : 24}px)`, opacity: on ? 1 : 0, transition: `transform 380ms ${EASE}, opacity 240ms ${EASE}` }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 16 }}>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div id="bw-share-title" style={{ ...TS.lead, color: INK.riso }}>{`${verb} your Wrapped`}</div>
-          <div style={{ ...SHEET_SUB, textWrap: "balance", marginTop: 4 }}>{share ? <><span style={{ display: "block" }}>Pick one, then where it goes.</span><span style={{ display: "block" }}>It carries the link to make your own.</span></> : "Each image carries the link to make your own."}</div>
-        </div>
+        <div id="bw-share-title" style={{ ...TS.lead, color: INK.riso, flex: 1, minWidth: 0 }}>{`${verb} your Wrapped`}</div>
         <IconBtn icon="close" label="Close" size={40} on={() => shut.current()} style={{ marginTop: -4, marginRight: -8 }} />
       </div>
+      <div style={{ ...SHEET_SUB, marginTop: 4 }}>{share ? "Pick one, then where it goes." : "Each carries the link to make your own."}</div>
       <div role={share ? "radiogroup" : undefined} aria-label={share ? "The image to share" : undefined} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 24 }}>
-        <Tile img={p.set ? p.set.card : null} ratio={[4, 5]} ph={PH} icon={p.mode} title="Your card" sub="On its own" label={share ? "Your card" : "Save your card"} on={share ? () => setPick("card") : save} picked={share ? pick === "card" : undefined} />
-        <Tile img={p.set ? p.set.back : null} ratio={[9, 16]} ph={PH} icon={p.mode} title="Card back" sub="With your name" label={share ? "Card back" : "Save the card back"} on={share ? () => setPick("back") : save} picked={share ? pick === "back" : undefined} />
+        <Tile img={p.set ? p.set.card : null} icon={p.mode} title="Card front" label={share ? "Card front" : "Save the card front"} on={share ? () => setPick("card") : save} picked={share ? pick === "card" : undefined} />
+        <Tile img={p.set ? p.set.back : null} icon={p.mode} title="Card back" label={share ? "Card back" : "Save the card back"} on={share ? () => setPick("back") : save} picked={share ? pick === "back" : undefined} />
+        {CAN_RECORD ? <VidTile video={p.video} icon={p.mode} label={share ? "Story video" : p.video ? "Save the story video" : "Record and save the story video"} picked={share ? film : undefined}
+          on={share ? () => setPick("video") : () => { if (p.video) save(p.video); else p.record("save"); }} /> : null}
       </div>
-      {share ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${DEST.length}, minmax(0, 1fr))`, gap: 4, marginTop: 20 }}>{DEST.map((d: { k: string; label: string; icon?: string; logo?: string; mono?: string; run: () => void }) => <Dest key={d.k} label={d.label} icon={d.icon} logo={d.logo} mono={d.mono} off={!p.set} run={d.run} />)}</div> : null}
+      {share && film && !p.video ? <div style={{ display: "flex", marginTop: 24 }}><PressBtn label="Record your story" icon="video" on={() => p.record("share")} primary /></div>
+      : share ? <div style={{ display: "grid", gridTemplateColumns: `repeat(${DEST.length}, minmax(0, 1fr))`, gap: 4, marginTop: 24 }}>{DEST.map((d: { k: string; label: string; name?: string; icon?: string; logo?: string; mono?: string; run: () => void }) => <Dest key={d.k} label={d.label} name={d.name} icon={d.icon} logo={d.logo} mono={d.mono} off={film ? !p.video : !p.set} run={d.run} />)}</div> : null}
     </div>
   </div>;
 }
-// The sheet's quiet second lines (what to do, under the title; what each image is, under its name): a step under the names
+// The sheet's quiet second lines (what to do, under the title; the video's length, under its name): a step under the names
 const SHEET_SUB: CSSProperties = { fontFamily: F_SANS, fontWeight: 400, fontSize: 14, lineHeight: "20px", color: "rgba(26,26,31,0.72)" };
-// One choice: the image that goes out, standing on a faint dotted canvas with its shape named like a frame, then its name and the action
-function Tile(p: { img: ShareImg | null; ratio: number[]; ph: number; icon: string; title: string; sub: string; label: string; on: (img: ShareImg) => void; picked?: boolean }) {
-  const [hover, setHover] = useState(false); const [press, setPress] = useState(false);
-  const ih = p.ph - 50, iw = Math.round((ih * p.ratio[0]) / p.ratio[1]); const lit = hover && !!p.img; const radio = p.picked !== undefined, on = !!p.picked;
+// A choice's mark at the right of its name: a radio dot where Share picks one, the save arrow where Save keeps it
+function PickMark(p: { radio: boolean; on: boolean; lit: boolean; icon: string }) {
+  return <span aria-hidden="true" style={{ flex: "none", display: "flex", color: `rgba(26,26,31,${p.lit ? 1 : 0.68})`, transition: "color 160ms" }}>{p.radio
+    ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: p.on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: p.on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${p.lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{p.on ? <Icon d="check" size={12} /> : null}</span>
+    : <Icon d={p.icon} size={14} />}</span>;
+}
+const TILE_NAME: CSSProperties = { fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", color: INK.riso };
+const TILE_CANVAS: CSSProperties = { borderRadius: 14, backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.07) 0.8px, transparent 1.1px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" };
+const tileStyle = (on: boolean, lit: boolean, press: boolean, cursor: string): CSSProperties => ({ all: "unset", boxSizing: "border-box", minWidth: 0, padding: 8, borderRadius: 20, cursor,
+  background: `rgba(26,26,31,${on ? 0.11 : lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${on ? 0.16 : lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` });
+// One image to choose: the picture that goes out (4:5, the front and the back alike) on a faint dotted canvas, its name under it
+function Tile(p: { img: ShareImg | null; icon: string; title: string; label: string; on: (img: ShareImg) => void; picked?: boolean }) {
+  const [hover, setHover] = useState(false); const [press, setPress] = useState(false); const lit = hover && !!p.img; const radio = p.picked !== undefined, on = !!p.picked;
   return <button data-interactive="1" data-tile="1" disabled={!p.img} aria-label={p.label} aria-busy={!p.img} role={radio ? "radio" : undefined} aria-checked={radio ? on : undefined} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); if (p.img) p.on(p.img); }}
     onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
-    style={{ all: "unset", boxSizing: "border-box", minWidth: 0, display: "flex", flexDirection: "column", padding: 8, borderRadius: 20, cursor: p.img ? "pointer" : "progress", background: `rgba(26,26,31,${on ? 0.11 : lit ? 0.08 : 0.05})`, boxShadow: `inset 0 0 0 1px rgba(26,26,31,${on ? 0.16 : lit ? 0.14 : 0.07})`, transform: press ? "scale(0.98)" : "none", transition: `background 160ms, box-shadow 160ms, transform 160ms ${EASE}` }}>
-    <span style={{ position: "relative", height: p.ph, boxSizing: "border-box", paddingBottom: 16, borderRadius: 14, display: "flex", alignItems: "flex-end", justifyContent: "center", backgroundColor: "#FBF8F3", backgroundImage: "radial-gradient(rgba(26,26,31,0.07) 0.8px, transparent 1.1px)", backgroundSize: "8px 8px", backgroundPosition: "4px 4px" }}>
-      <span style={{ display: "flex", flexDirection: "column", gap: 6, width: iw, transform: lit ? "translateY(-3px)" : "none", transition: `transform 220ms ${EASE}` }}>
-        <span aria-hidden="true" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 14, color: `rgba(26,26,31,${lit ? 1 : 0.68})`, transition: "color 160ms" }}>
-          <span style={{ ...TS.tick, color: "rgba(26,26,31,0.68)" }}>{`${p.ratio[0]}:${p.ratio[1]}`}</span>{radio ? <span style={{ width: 16, height: 16, borderRadius: 8, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", background: on ? INK.riso : "transparent", color: "#F7F2EA", boxShadow: on ? "none" : `inset 0 0 0 1.5px rgba(26,26,31,${lit ? 0.6 : 0.36})`, transition: "background 160ms, box-shadow 160ms" }}>{on ? <Icon d="check" size={12} /> : null}</span> : <Icon d={p.icon} size={14} />}
-        </span>
-        {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ display: "block", width: iw, height: ih, borderRadius: 4, boxShadow: `0 0 0 1px rgba(26,26,31,0.08), 0 ${lit ? 10 : 6}px ${lit ? 24 : 16}px rgba(26,26,31,${lit ? 0.24 : 0.16})`, transition: `box-shadow 220ms ${EASE}` }} />
-          : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: iw, height: ih, boxSizing: "border-box", borderRadius: 4, border: "1px dashed rgba(26,26,31,0.3)", fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(26,26,31,0.68)" }}>Painting</span>}
-      </span>
+    style={{ ...tileStyle(on, lit, press, p.img ? "pointer" : "progress"), display: "flex", flexDirection: "column" }}>
+    <span style={{ ...TILE_CANVAS, display: "flex", padding: 16 }}>
+      {p.img ? <img src={p.img.url} alt="" draggable={false} style={{ display: "block", width: "100%", height: "auto", aspectRatio: "4 / 5", borderRadius: 4, boxShadow: `0 0 0 1px rgba(26,26,31,0.08), 0 ${lit ? 10 : 6}px ${lit ? 24 : 16}px rgba(26,26,31,${lit ? 0.24 : 0.16})`, transform: lit ? "translateY(-3px)" : "none", transition: `box-shadow 220ms ${EASE}, transform 220ms ${EASE}` }} />
+        : <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", aspectRatio: "4 / 5", boxSizing: "border-box", borderRadius: 4, border: "1px dashed rgba(26,26,31,0.3)", fontFamily: F_MONO, fontWeight: 500, fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "rgba(26,26,31,0.68)" }}>Painting</span>}
     </span>
-    <span style={{ display: "flex", flexDirection: "column", padding: "12px 4px 4px" }}>
-      <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 16, lineHeight: "24px", color: INK.riso }}>{p.title}</span>
-      <span style={SHEET_SUB}>{p.sub}</span>
-    </span>
+    <span style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 4px 4px" }}><span style={{ ...TILE_NAME, flex: 1, minWidth: 0 }}>{p.title}</span><PickMark radio={radio} on={on} lit={lit} icon={p.icon} /></span>
   </button>;
 }
-function Dest(p: { label: string; icon?: string; logo?: string; mono?: string; off: boolean; run: () => void }) {
+// The story video's choice: a row under the two images, the video itself playing in it once it's made (muted, looping)
+function VidTile(p: { video: ShareVid | null; icon: string; label: string; on: () => void; picked?: boolean }) {
+  const [hover, setHover] = useState(false); const [press, setPress] = useState(false); const radio = p.picked !== undefined, on = !!p.picked;
+  const v = p.video, th = 56, tw = Math.max(26, Math.min(100, Math.round((th * (v ? v.w : FMT.w)) / (v ? v.h : FMT.h))));
+  const shade = "0 0 0 1px rgba(26,26,31,0.08), 0 6px 16px rgba(26,26,31,0.16)";
+  return <button data-interactive="1" data-tile="1" aria-label={p.label} role={radio ? "radio" : undefined} aria-checked={radio ? on : undefined} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.on(); }}
+    onPointerEnter={() => setHover(true)} onPointerLeave={() => { setHover(false); setPress(false); }} onPointerDown={() => setPress(true)} onPointerUp={() => setPress(false)}
+    style={{ ...tileStyle(on, hover, press, "pointer"), gridColumn: "1 / -1", display: "flex", alignItems: "center", gap: 16 }}>
+    <span aria-hidden="true" style={{ ...TILE_CANVAS, width: 120, height: 72, flex: "none", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      {v ? <video src={v.url} muted loop autoPlay playsInline style={{ display: "block", width: tw, height: th, objectFit: "cover", borderRadius: 4, boxShadow: shade }} />
+        : <span style={{ width: tw, height: th, borderRadius: 4, background: INK.base, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: shade }}><span style={{ width: 8, height: 8, borderRadius: 4, background: INK.ember }} /></span>}
+    </span>
+    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+      <span style={TILE_NAME}>Story video</span>
+      <span style={SHEET_SUB}>{v ? `${clock(v.ms)} · ${(v.name.split(".").pop() || "").toUpperCase()}` : `About ${clock(vidMs())}`}</span>
+    </span>
+    <span style={{ display: "flex", paddingRight: 4 }}><PickMark radio={radio} on={on} lit={hover} icon={p.icon} /></span>
+  </button>;
+}
+function Dest(p: { label: string; name?: string; icon?: string; logo?: string; mono?: string; off: boolean; run: () => void }) {
   const [hover, setHover] = useState(false); const lit = hover && !p.off;
-  return <button data-interactive="1" disabled={p.off} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.run(); }} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
+  return <button data-interactive="1" disabled={p.off} aria-label={p.name} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); p.run(); }} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
     style={{ all: "unset", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 6, cursor: p.off ? "progress" : "pointer" }}>
-    <span style={{ width: 44, height: 44, borderRadius: 22, display: "flex", alignItems: "center", justifyContent: "center", color: lit ? "#F7F2EA" : INK.riso, background: lit ? INK.riso : "rgba(26,26,31,0.07)", transition: "background 160ms, color 160ms" }}>
+    <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 22, display: "flex", alignItems: "center", justifyContent: "center", color: lit ? "#F7F2EA" : INK.riso, background: lit ? INK.riso : "rgba(26,26,31,0.07)", transition: "background 160ms, color 160ms" }}>
       {p.logo ? <Logo k={p.logo} size={18} /> : p.mono ? <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 17, lineHeight: "18px", letterSpacing: "-0.02em" }}>{p.mono}</span> : <Icon d={p.icon || "share"} size={18} />}
     </span>
     <span style={{ fontFamily: F_SANS, fontWeight: 400, fontSize: 12, lineHeight: "16px", color: "rgba(26,26,31,0.72)", textAlign: "center", textWrap: "balance" }}>{p.label}</span>
@@ -1310,16 +1377,59 @@ function BuilderWrappedStory(props: ProtoProps) {
   const [focus, setFocus] = useState<DOMRect | null>(null); const [lifted, setLifted] = useState(false); // the card, enlarged
   const [cardBack, setCardBack] = useState(false); const cardPose = useRef<CardPose>({ ry: -LENS.yaw }); // its side and tilt, kept across the two (a replay starts it fresh)
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
-  const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
+  const go = (n: number, holdMs?: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
     idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
     window.clearTimeout(swapT.current);
-    if (turn) { const hold = reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true); if (eng.current) eng.current.setKo([]);
+    if (turn) { const hold = holdMs !== undefined ? holdMs : reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true); if (eng.current) eng.current.setKo([]);
       swapT.current = window.setTimeout(() => { setShown((o: { i: number; n: number }) => ({ i: idxRef.current, n: o.n + 1 })); setLeaving(false); }, hold); }
     else { holdUntil.current = 0; setShown((o: { i: number; n: number }) => ({ i: k, n: o.n + 1 })); setLeaving(false); } };
   useEffect(() => () => window.clearTimeout(swapT.current), []);
   const toggle = () => { userPausedRef.current = !userPausedRef.current; setUserPaused(userPausedRef.current); };
-  const api = useRef({ go, toggle });
-  api.current.go = go; api.current.toggle = toggle;
+  // The story video (see ShareVid): recorded from this tab, held to the stage, kept on this computer
+  const [rec, setRec] = useState(false); const recRef = useRef<RecRun | null>(null); const [video, setVideo] = useState<ShareVid | null>(null);
+  const [after, setAfter] = useState<null | "share" | "save">(null); const [recT, setRecT] = useState(0); const [recNote, setRecNote] = useState(""); const noteT = useRef(0);
+  const note = (s: string) => { setRecNote(s); window.clearTimeout(noteT.current); noteT.current = window.setTimeout(() => setRecNote(""), 3200); };
+  const endRec = (keep: boolean) => { const R = recRef.current; if (!R || R.ended) return; R.ended = true; R.timers.forEach((t: number) => window.clearTimeout(t)); window.clearInterval(R.tick);
+    const finish = () => { R.stream.getTracks().forEach((t: MediaStreamTrack) => t.stop()); R.el.style.willChange = ""; recRef.current = null; setRec(false); setRecT(0); // the capture ends with the recording
+      if (!keep) { note("Recording stopped"); api.current.go(FRAMES.length - 1); return; } // back to the card, where it began
+      const blob = new Blob(R.chunks, { type: R.type[0].split(";")[0] }); if (blob.size < 20000) { note("The recording came out empty"); return; }
+      const name = `builder-wrapped-${D.year}-story.${R.type[1]}`;
+      setVideo((old: ShareVid | null) => { if (old) URL.revokeObjectURL(old.url); return { name, url: URL.createObjectURL(blob), file: new File([blob], name, { type: blob.type }), ms: Math.round(performance.now() - R.t0), w: R.w, h: R.h }; });
+      setAfter(R.mode); };
+    if (R.mr && R.mr.state !== "inactive") { R.mr.onstop = finish; R.mr.stop(); } else finish(); };
+  // The browser asks to share this tab (that's how a page records itself), and the capture is held to the stage, so the
+  // video holds the story alone. The story then replays from the start on its own; FrameCard ends the recording.
+  const startRec = async (mode: "share" | "save") => {
+    const st = stage.current, type = vidType(); if (recRef.current || !st || !type) return;
+    let stream: MediaStream;
+    try { stream = await (navigator.mediaDevices as MediaDevices & { getDisplayMedia: (o: unknown) => Promise<MediaStream> }).getDisplayMedia({ video: { displaySurface: "browser", frameRate: { ideal: 30, max: 30 } }, audio: false,
+      preferCurrentTab: true, selfBrowserSurface: "include", surfaceSwitching: "exclude", monitorTypeSurfaces: "exclude", systemAudio: "exclude" }); }
+    catch (e) { note((e as { name?: string }).name === "NotAllowedError" ? "Recording cancelled" : "This browser can't record the story"); return; }
+    // The capture holds only to an element that is a backdrop root (Element Capture's rule); a filter makes one, and
+    // will-change: filter does it without drawing one. The stage already forms the stacking context it also needs.
+    const track = stream.getVideoTracks()[0]; st.style.willChange = "filter";
+    try { const RT = (window as unknown as { RestrictionTarget: { fromElement: (el: Element) => Promise<unknown> } }).RestrictionTarget;
+      await (track as MediaStreamTrack & { restrictTo: (t: unknown) => Promise<void> }).restrictTo(await RT.fromElement(st)); }
+    catch (e) { stream.getTracks().forEach((t: MediaStreamTrack) => t.stop()); st.style.willChange = ""; note("Pick this tab to record your story"); return; }
+    // Wide on a large screen: at most 1920 on the video's long side. The limit scales the whole tab before the capture is
+    // held to the stage, so it's set from the tab's size, and only when the stage itself is over 1920 (never for Vertical)
+    { const r = st.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, k = 1920 / (Math.max(r.width, r.height) * dpr);
+      if (k < 1) await track.applyConstraints({ width: { max: Math.round(window.innerWidth * dpr * k) }, height: { max: Math.round(window.innerHeight * dpr * k) } }).catch(() => undefined); }
+    const R: RecRun = { el: st, stream, mr: null, chunks: [], t0: 0, mode, type, ended: false, timers: [], tick: 0, w: 0, h: 0 }; recRef.current = R;
+    track.addEventListener("ended", () => endRec(false)); // the browser's own Stop sharing
+    setRec(true); setFocus(null); setLifted(false); setCardBack(false); cardPose.current = { ry: -LENS.yaw }; userPausedRef.current = false; setUserPaused(false); paused.current = false;
+    api.current.go(0, VID_PRE_MS); // the turn out of the card plays unrecorded; the start frame comes in as the recorder starts
+    R.timers.push(window.setTimeout(() => { if (R.ended) return;
+      const r = st.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, k = Math.min(1, 1920 / Math.max(r.width * dpr, r.height * dpr)); R.w = Math.round(r.width * dpr * k); R.h = Math.round(r.height * dpr * k);
+      // about 5 Mbit/s for the phone story (a 2:50 video is about 100 MB), up to 8 for Wide
+      let mr: MediaRecorder; try { mr = new MediaRecorder(stream, { mimeType: type[0], videoBitsPerSecond: Math.round(Math.min(8e6, Math.max(5e6, R.w * R.h * 30 * 0.1))) }); } catch (e) { endRec(false); note("This browser can't record the story"); return; }
+      mr.ondataavailable = (ev: BlobEvent) => { if (ev.data && ev.data.size) R.chunks.push(ev.data); };
+      mr.start(1000); R.mr = mr; R.t0 = performance.now(); R.tick = window.setInterval(() => setRecT(performance.now() - R.t0), 500);
+      R.timers.push(window.setTimeout(() => { if (START.current) START.current(); }, VID_LEAD_MS)); }, VID_PRE_MS));
+  };
+  useEffect(() => () => { const R = recRef.current; if (R) { R.timers.forEach((t: number) => window.clearTimeout(t)); window.clearInterval(R.tick); R.stream.getTracks().forEach((t: MediaStreamTrack) => t.stop()); R.el.style.willChange = ""; } }, []);
+  const api = useRef({ go, toggle, endRec });
+  api.current.go = go; api.current.toggle = toggle; api.current.endRec = endRec;
   useEffect(() => { const w = window as unknown as { __bw?: { go: (n: number) => void; count: number; pause: (b: boolean) => void } }; w.__bw = { go: (n: number) => api.current.go(n), count: FRAMES.length, pause: (b: boolean) => { paused.current = b; } }; }, []);
   // scale the stage to its box: contained for Vertical and Square, filling the window for Wide
   useEffect(() => { const el = outer.current; if (!el) return; const fit = () => { const W = window.innerWidth, H = window.innerHeight; setWin((o: { w: number; h: number }) => (o.w === W && o.h === H ? o : { w: W, h: H }));
@@ -1365,11 +1475,11 @@ function BuilderWrappedStory(props: ProtoProps) {
       });
       eng.current.setKo(rects); };
     const ids = [60, 200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [shown.n, scale, fmt]);
-  useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  useEffect(() => { const k = (ev: KeyboardEvent) => { if (recRef.current) { if (ev.key === "Escape") { ev.preventDefault(); api.current.endRec(false); } return; } if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
   const isInteractive = (t: EventTarget | null) => { let n = t as HTMLElement | null; while (n && n !== stage.current) { if (n.dataset && n.dataset.interactive) return true; n = n.parentElement; } return false; };
-  const onDown = (e: { target: EventTarget | null }) => { if (isInteractive(e.target)) return; downAt.current = performance.now(); holdTimer.current = window.setTimeout(() => { paused.current = true; }, 220); };
-  const onUp = (e: { target: EventTarget | null; clientX: number }) => { window.clearTimeout(holdTimer.current); const held = performance.now() - downAt.current; const wasPaused = paused.current; paused.current = false;
+  const onDown = (e: { target: EventTarget | null }) => { if (recRef.current || isInteractive(e.target)) return; downAt.current = performance.now(); holdTimer.current = window.setTimeout(() => { paused.current = true; }, 220); };
+  const onUp = (e: { target: EventTarget | null; clientX: number }) => { if (recRef.current) return; window.clearTimeout(holdTimer.current); const held = performance.now() - downAt.current; const wasPaused = paused.current; paused.current = false;
     if (isInteractive(e.target) || downAt.current === 0) return; downAt.current = 0; if (wasPaused && held > 300) return;
     const s = stage.current; if (!s) return; const r = s.getBoundingClientRect(); const left = (e.clientX - r.left) < r.width / 3;
     if (left) go(idxRef.current - 1); else { const fr = FRAMES[idxRef.current]; if (fr.wait && !unlocked.current) return; go(idxRef.current + 1); } };
@@ -1377,12 +1487,13 @@ function BuilderWrappedStory(props: ProtoProps) {
     hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
     burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
-  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { setCardBack(false); cardPose.current = { ry: -LENS.yaw }; api.current.go(0); }, /* a new pose: the card still on screen as the frame leaves keeps writing to its old one */ expand: (r: DOMRect) => setFocus(r), focused: lifted, back: cardBack, setBack: setCardBack, pose: cardPose.current, hold: () => { if (!userPausedRef.current) toggle(); } };
+  const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { setCardBack(false); cardPose.current = { ry: -LENS.yaw }; api.current.go(0); }, /* a new pose: the card still on screen as the frame leaves keeps writing to its old one */ expand: (r: DOMRect) => setFocus(r), focused: lifted, back: cardBack, setBack: setCardBack, pose: cardPose.current, hold: () => { if (!userPausedRef.current) toggle(); },
+    rec, recEnd: () => endRec(true), record: (m: "share" | "save") => { startRec(m); }, video, after, clearAfter: () => setAfter(null) };
   const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length], ui = TOUCH && scale < 0.95 ? Math.min(2, 1 / scale) : 1;
   return <div ref={outer} style={FMT.fill ? { position: "fixed", inset: 0, overflow: "hidden" } : { width: "100%", display: "flex", justifyContent: "center" }}>
     <div style={{ width: FMT.w * scale, height: FMT.h * scale, position: "relative" }}>
       <div ref={stage} role="region" aria-hidden={focus ? true : undefined} aria-label={`Builder Wrapped story, ${SCENE_NAME[f.scene]}: ${f.name}`} onPointerDown={onDown} onPointerUp={onUp}
-        style={{ position: "absolute", left: 0, top: 0, width: FMT.w, height: FMT.h, transform: `scale(${scale})`, transformOrigin: "0 0", borderRadius: FMT.fill ? 0 : 40, overflow: "hidden", background: INK.base, userSelect: "none", WebkitUserSelect: "none", touchAction: "manipulation", fontFamily: F_SANS }}>
+        style={{ position: "absolute", left: 0, top: 0, width: FMT.w, height: FMT.h, transform: `scale(${scale})`, transformOrigin: "0 0", borderRadius: FMT.fill || rec ? 0 : 40, overflow: "hidden", background: INK.base, userSelect: "none", WebkitUserSelect: "none", touchAction: "manipulation", fontFamily: F_SANS }}>
         <canvas ref={cv} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
         <canvas ref={fxc} aria-hidden="true" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
         <div aria-hidden="true" style={{ position: "absolute", left: 16, right: 16, top: 16, display: "flex", gap: 10 }}>
@@ -1393,7 +1504,7 @@ function BuilderWrappedStory(props: ProtoProps) {
         </div>
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
-          <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%", visibility: rec ? "hidden" : undefined }}>
             <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={nextFmt} c={col(light, 0.92)} /></button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
@@ -1403,8 +1514,14 @@ function BuilderWrappedStory(props: ProtoProps) {
         </div>
         <div key={`${shown.n}-${fmt}`} style={{ position: "absolute", inset: 0, opacity: leaving ? 0 : 1, transition: leaving ? `opacity ${reduced ? 120 : 260}ms linear` : "none" }}>{FRAMES[shown.i].render(ctx)}</div>
         <div aria-live="polite" style={SR}>{`${idx + 1} of ${FRAMES.length}. ${SCENE_NAME[f.scene]}: ${f.name}${userPaused ? ". Paused" : ""}`}</div>
+        {rec ? <div aria-hidden="true" style={{ position: "absolute", inset: 0, zIndex: 30 }} /> : null}{/* recording: taps wait */}
       </div>
     </div>
+    <div role="status" style={SR}>{rec ? "Recording your story. Escape stops it." : recNote}</div>{/* said once, not with every tick of the clock */}
+    {rec || recNote ? <div style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 40, display: "flex", alignItems: "center", gap: 12, padding: rec ? "6px 6px 6px 16px" : "12px 16px", borderRadius: 24, background: "rgba(14,12,16,0.88)", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.16), 0 8px 24px rgba(0,0,0,0.24)", ...TS.label, color: INK.paper, whiteSpace: "nowrap" }}>
+      {rec ? <><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 4, background: INK.ember }} /><span aria-hidden="true">{recT > 0 ? `Recording · ${clock(recT)} of about ${clock(vidMs())}` : "Getting ready"}</span>
+        <button aria-label="Cancel the recording" onClick={() => endRec(false)} style={{ all: "unset", cursor: "pointer", height: 32, padding: "0 14px", borderRadius: 16, display: "flex", alignItems: "center", boxShadow: "inset 0 0 0 1px rgba(244,237,228,0.32)" }}>Cancel</button></> : <span aria-hidden="true">{recNote}</span>}
+    </div> : null}{/* outside the stage, so never in the video */}
     {focus ? <CardFocus card={props.card} from={focus} reduced={reduced} back={cardBack} setBack={setCardBack} pose={cardPose.current} onLift={() => setLifted(true)} onClose={() => { setFocus(null); setLifted(false); }} /> : null}
   </div>;
 }

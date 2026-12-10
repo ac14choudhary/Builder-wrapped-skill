@@ -30,7 +30,7 @@ async function paintCard(): Promise<CardSlotProps> {
     // for the tiles a thin year can't fill (cards.js back): the window's days, and its months by name
     localOk: D.localOk, activeDays: D.activeDays, windowDays: Math.round((Date.parse(D.to) - Date.parse(D.from)) / 864e5) + 1 || 365, weekendShare: D.weekendShare / 100, weekdays: D.weekdays,
     months: D.months.map((m: [string, number], i: number) => [MONTHS[(Number(String(D.from).slice(5, 7)) - 1 + i) % 12] || m[0], m[1]]),
-    why: [`Why this card: ${D.archetypeStats[1].join(" ")},`, `and ${D.archetypeStats[0].join(" ")}.`], // in the name's order: when, then what
+    reasons: [[D.archetype[0], D.archetypeStats[1].join(" ")], [D.archetype[1], D.archetypeStats[0].join(" ")]], // each word of the type and the number behind it, in the name's order: when, then what
   }, 2); // at twice the layout, like the front: sharp when enlarged and in the shared picture of the back
   const url = (c: HTMLCanvasElement) => new Promise<string>((res) => c.toBlob((b: Blob | null) => res(b ? URL.createObjectURL(b) : c.toDataURL("image/png")), "image/png"));
   return { front: faces[0], views: live ? [] : faces, back: await url(bc), backLit: bc.lit ? await url(bc.lit) : "", renderImg: IMG, live };
