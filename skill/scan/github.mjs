@@ -152,6 +152,25 @@ export function configLogins() {
   return [...new Set(out.split(/\r?\n/).map((l) => l.trim().split(/\s+/)[1]).filter(isLogin))];
 }
 
+/** The account GitHub ties a pushed commit to, through the commit's email. Public repos answer without a sign-in;
+ *  a private one answers 404, so null, as when no account has that email. Only for a commit under `email`, the
+ *  person's own address. Throws when GitHub can't be reached. */
+export async function commitAuthor({ owner, repo, sha }, email) {
+  const r = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${sha}`, { headers: { ...UA, Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null), a = j && j.author;
+  const by = String((j && j.commit && j.commit.author && j.commit.author.email) || "").toLowerCase();
+  return a && a.type === "User" && isLogin(a.login) && !!email && by === email ? a.login : null;
+}
+/** A public profile's kind and name, to check an account against the person's git name. null when GitHub doesn't say. */
+export async function profileOf(login) {
+  try {
+    const r = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}`, { headers: { ...UA, Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(8000) });
+    const j = r.ok ? await r.json() : null;
+    return j && isLogin(j.login) ? { login: j.login, type: j.type, name: String(j.name || "") } : null;
+  } catch { return null; }
+}
+
 /**
  * mode: auto | gh | device | public | off. Returns { source, login, days, kinds?, repos? } or { source: "none", reason }.
  * auto = gh if it's signed in, else a finished device sign-in, else the public calendar if a login is known.

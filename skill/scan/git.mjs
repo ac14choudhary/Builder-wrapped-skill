@@ -187,10 +187,45 @@ export function pushedUnder(owner, dirs, skip = []) {
   return !!who && dirs.some((d) => !skip.includes(real(d)) && String(remoteOf(d).owner || "").toLowerCase() === o
     && !!run("git", ["-C", d, "log", "--remotes", "-1", "-F", `--author=${who}`, "--format=%H"]).trim());
 }
+const NOREPLY = /^(?:\d+\+)?([a-z\d](?:[a-z\d-]*[a-z\d])?)@users\.noreply\.github\.com$/i;
 /** The login in a GitHub noreply address (12345+name@users.noreply.github.com), if git commits with one. */
 export function loginFromEmail() {
-  const m = /^(?:\d+\+)?([a-z\d](?:[a-z\d-]*[a-z\d])?)@users\.noreply\.github\.com$/i.exec(run("git", ["config", "--global", "user.email"]).trim());
+  const m = NOREPLY.exec(run("git", ["config", "--global", "user.email"]).trim());
   return m ? m[1] : null;
+}
+/**
+ * What the person's own repos say about their GitHub account, for when this computer's settings don't name it.
+ * Names and commit hashes only, from repos with commits of theirs (the skill's own checkout, `skip`, never counts):
+ * - inUrls: a username in a repo's GitHub address (https://name@github.com/owner/repo), the account git pushes with;
+ * - noreply: a GitHub noreply address on commits under their git name, which GitHub writes when they merge or edit
+ *   on github.com with their email kept private;
+ * - pushed: per GitHub repo, their newest pushed commit under their main address, newest first, so GitHub can say
+ *   whose account it is under.
+ */
+export function accountDetails(dirs, skip = []) {
+  const name = run("git", ["config", "--global", "user.name"]).trim();
+  const email = run("git", ["config", "--global", "user.email"]).trim().toLowerCase();
+  const inUrls = new Set(), noreply = new Set(), pushed = [], seen = new Set();
+  for (const d of dirs) {
+    if (skip.includes(real(d))) continue;
+    let named = false;
+    if (name) for (const line of run("git", ["-C", d, "log", "--all", "-F", `--author=${name} <`, "--format=%an%x1f%ae"]).split("\n")) {
+      const [an, ae] = line.split("\x1f");
+      if (an !== name) continue;
+      named = true;
+      const m = NOREPLY.exec(ae || "");
+      if (m) noreply.add(m[1]);
+    }
+    const url = run("git", ["-C", d, "remote", "get-url", "origin"]).trim();
+    const gh = url.match(/github\.com[:/]+([^/]+)\/(.+?)(?:\.git)?\/?$/i);
+    const [sha, at] = gh && email ? run("git", ["-C", d, "log", "--remotes", "-1", "-i", "-F", `--author=<${email}>`, "--format=%H%x1f%ct"]).trim().split("\x1f") : [];
+    const mine = /^[0-9a-f]{40}$/.test(sha || "");
+    const user = /^https?:\/\/([^/:@\s]+)(?::[^/@\s]*)?@github\.com[:/]/i.exec(url);
+    if (user && (mine || named)) inUrls.add(user[1]);
+    const key = gh ? `${gh[1]}/${gh[2]}`.toLowerCase() : "";
+    if (mine && !seen.has(key)) { seen.add(key); pushed.push({ owner: gh[1], repo: gh[2], sha, at: Number(at) || 0 }); }
+  }
+  return { name, email, inUrls: [...inUrls], noreply: [...noreply], pushed: pushed.sort((a, b) => b.at - a.at) };
 }
 
 export const gitAvailable = () => exists("/usr/bin/git") || !!run("git", ["--version"]);
