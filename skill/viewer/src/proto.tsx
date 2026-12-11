@@ -42,6 +42,8 @@ const WB = { textWrap: "balance" } as unknown as CSSProperties; const WP = { tex
 const NB = (s: string) => s.replace(/(\d) (AM|PM)/g, "$1\u00A0$2"); // keep "11:51 PM" together
 const INK = { paper: "#F4EDE4", ember: "#FF6B3D", accentLg: "#FFA680" /* ember for text 24 px and up */, accentSm: "#FFDACA" /* and under 24 px: light enough for 4.5:1 on the brightest glow with the grain on it (about 4.6:1 at worst) */, amber: "#FFB547", cool: "#5FE1D9", base: "#0E0D12", riso: "#1A1A1F" };
 const EASE = "cubic-bezier(.2,.8,.2,1)";
+// ms between the items of a cascade (bars and their rows), so one thing starts at a time; ?beat= (150 to 500) to compare
+const BEAT = (() => { try { const b = Number(new URLSearchParams(location.search).get("beat")); return b >= 150 && b <= 500 ? b : 260; } catch (e) { return 260; } })();
 // The same curve as a function of time, for motion drawn frame by frame (the AI tools ring's sweep), and its inverse:
 // when the curve reaches a given progress
 function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
@@ -104,6 +106,7 @@ function CountRaw(p: { to: number; from?: number; d?: number; dur?: number; suff
   const [v, setV] = useState(p.from || 0);
   useEffect(() => {
     let raf = 0; const t0 = performance.now() + (p.d || 0); const dur = p.dur || 1400; const from = p.from || 0;
+    SND.count(from, p.to, dur, p.d || 0, p.dp || 0); // a click for each value it shows, on the same curve
     const step = (now: number) => { const k = Math.max(0, Math.min(1, (now - t0) / dur)); const e = 1 - Math.pow(1 - k, 4); const q = Math.pow(10, p.dp || 0); setV(Math.round((from + (p.to - from) * e) * q) / q); if (k < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
   }, [p.to]);
@@ -118,6 +121,7 @@ function ScrambleRaw(p: { text: string; d?: number; dur?: number }) {
   const [out, setOut] = useState(p.text.replace(/[^\s\u200B]/g, " "));
   useEffect(() => {
     let raf = 0; const t0 = performance.now() + (p.d || 0); const dur = p.dur || 900; const n = p.text.length;
+    SND.decode(n, p.d || 0, dur);
     const step = (now: number) => {
       const k = (now - t0) / dur; let s = "";
       for (let i = 0; i < n; i++) { const ch = p.text[i]; const at = i / n; if (ch === " " || ch === "\u200B") s += ch; else if (k > at + 0.25) s += ch; else if (k > at - 0.05) s += GLYPHS[(Math.floor(now / 50) + i) % GLYPHS.length]; else s += " "; }
@@ -239,8 +243,8 @@ function Shell(p: { children: ReactNode; justify?: CSSProperties["justifyContent
 function Label(p: { children: ReactNode; light?: boolean; color?: string; style?: CSSProperties }) {
   return <div style={{ ...TS.label, color: p.color || col(!!p.light, 0.92), ...p.style }}>{p.children}</div>;
 }
-function Bar(p: { v: number; max: number; color: string; d?: number; track: string }) {
-  const on = useLater(p.d || 0);
+function Bar(p: { v: number; max: number; color: string; d?: number; track: string; quiet?: boolean; pan?: number }) { // quiet: it moves with a number, whose roll is its sound. pan: in the right column, -1 to 1
+  const on = useLater(p.d || 0); useEffect(() => { if (!p.quiet) SND.bar(p.d || 0, p.v / Math.max(1e-9, p.max), p.pan || 0); }, []);
   return <div style={{ height: 12, borderRadius: 6, background: p.track, overflow: "hidden" }}><div style={{ height: 12, borderRadius: 6, background: p.color, width: on ? `${Math.max(2, (p.v / p.max) * 100)}%` : "0%", transition: `width 900ms ${EASE}` }} /></div>;
 }
 
@@ -310,7 +314,7 @@ function FrameReady(c: FrameCtx) {
 }
 // ---------- 1 · Glow-up
 function FrameGlow(c: FrameCtx) {
-  return <Shell solo side={FMT.two && D.before ? <YearBars /> : undefined}>
+  return <Shell solo side={FMT.two && D.before ? <YearBars d={2200} /> : undefined}>
     <Fade d={100} ko><Label>{D.glow.label}</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.hero, ...heroFit(D.contributions), color: INK.paper }}><Count to={D.contributions} from={D.prev} d={300} dur={1800} /></div>
       <Fade d={1900}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>Last year: <span style={{ color: INK.accentLg }}>{NUM(D.prev)}</span>.</div></Fade></div>
@@ -333,16 +337,18 @@ function FrameSurge(c: FrameCtx) {
     <Fade d={1500} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{note}</div></Fade>
   </Shell>;
 }
+const MONTH_D = 1500, MONTH_STEP = 110; // the months rise after the total lands, one at a time, each with a bell
 function SurgeChart(p: { h: number }) { // each month's bar rises first; the busiest month's count lands on it after
   const S = D.surge, max = S.max, H = p.h, BW = 18; const pitch = (326 - BW) / (D.months.length - 1);
+  useEffect(() => { SND.seq(MONTH_D, D.months.map(([, v]: [string, number], i: number) => [i * MONTH_STEP, v / Math.max(1, max), i === S.hot ? 1 : 0]).filter((it: number[]) => it[1] > 0), FMT.two ? 0.3 : 0); }, []);
   return <div data-ko="1" role="img" aria-label={`${D.unit === "contributions" ? "Contributions" : "Commits"} each month; the busiest month had ${max}`} style={{ position: "relative", width: 326, height: H + 8 + 16 }}>
     <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", height: H }}>
-      {D.months.map(([m, v]: [string, number], i: number) => <MonthCol key={i} v={v} max={max} h={H} w={BW} d={300 + i * 60} hot={i === S.hot} surge={i >= S.from && i <= S.to} />)}
+      {D.months.map(([m, v]: [string, number], i: number) => <MonthCol key={i} v={v} max={max} h={H} w={BW} d={MONTH_D + i * MONTH_STEP} hot={i === S.hot} surge={i >= S.from && i <= S.to} />)}
     </div>
     <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, height: 16 }}>
       {D.months.map(([m]: [string, number], i: number) => <span key={i} style={{ ...TS.label, width: BW, textAlign: "center", color: col(false, i === S.hot ? 1 : i >= S.from && i <= S.to ? 0.92 : 0.82) }}>{m}</span>)}
     </div>
-    <Later d={300 + S.hot * 60 + 900} style={{ ...TS.label, position: "absolute", left: pitch * S.hot + BW / 2 - 24, width: 48, top: -2, color: INK.accentSm, textAlign: "center" }}>{NUM(max)}</Later>
+    <Later d={MONTH_D + S.hot * MONTH_STEP + 900} style={{ ...TS.label, position: "absolute", left: pitch * S.hot + BW / 2 - 24, width: 48, top: -2, color: INK.accentSm, textAlign: "center" }}>{NUM(max)}</Later>
   </div>;
 }
 function MonthCol(p: { v: number; max: number; h: number; w: number; d: number; hot: boolean; surge: boolean }) {
@@ -357,9 +363,9 @@ function FrameGitHub(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label style={{ display: "flex", alignItems: "center", gap: 8 }}><Logo k="github" size={16} />{`On GitHub · ${String(D.glow.label).split(" · ").slice(1).join(" · ") || D.year}`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{G.title}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-      {G.rows.map(([l, v]: [string, number], i: number) => <Fade key={l} d={400 + i * 140} y={16}>
+      {G.rows.map(([l, v]: [string, number], i: number) => <Fade key={l} d={400 + i * BEAT} y={16}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{l}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
-        <Bar v={v} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
+        <Bar v={v} max={mx} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * BEAT} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
     <Fade d={1300} ko><div style={{ ...TS.note, color: col(false, 0.88), minHeight: 24 }}>{G.sub}</div></Fade>
   </Shell>;
@@ -380,13 +386,16 @@ function FrameFlagship(c: FrameCtx) {
   return <Shell solo sideLast>
     <Fade d={100} ko><Label>Flagship</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.display, ...fitSize(D.flagship.name, TS.display), color: INK.paper }}><Scramble text={D.flagship.name} d={200} /></div>
-      <Fade d={700}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.flagship.commits} d={700} /> of {NUM(D.commits)} commits</div></Fade></div>
+      <Fade d={1300}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.flagship.commits} d={1300} /> of {NUM(D.commits)} commits</div></Fade></div>
     <Fade d={1100} ko><div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16, width: FMT.two ? 326 : undefined }}><Label>Share of your year</Label><Label color={INK.accentSm}>{`${D.flagship.share}%`}</Label></div>
-      {FMT.two ? <ShareWaffle /> : <Bar v={D.flagship.commits} max={D.commits} color={INK.ember} d={1200} track="rgba(244,237,228,0.16)" />}</Fade>
+      {FMT.two ? <ShareWaffle /> : <Bar v={D.flagship.commits} max={D.commits} color={INK.ember} d={2800} track="rgba(244,237,228,0.16)" />}</Fade>
   </Shell>;
 }
 function ShareWaffle() { // a hundred squares, one for each percent of the year's commits, the flagship's share filling in ember
-  const k = Math.round(D.flagship.share); const on = useLater(1300);
+  const k = Math.round(D.flagship.share), SD = 2800; const on = useLater(SD); // it fills once the count has landed
+  useEffect(() => { if (k < 1) return; const rows = Math.ceil(k / 10), items: number[][] = []; // a bell as each row starts filling, rising, and the last square rings on
+    for (let r = 0; r < rows; r++) if ((k - 1) * 14 - r * 140 >= 150) items.push([r * 140, 0.2 + (0.6 * r) / Math.max(1, rows - 1), 0]);
+    SND.seq(SD, items.concat([[(k - 1) * 14, 1, 1]]), 0.3); }, []);
   return <div role="img" aria-label={`${D.flagship.share}% of your commits went to ${D.flagship.name}`} style={{ width: 326, display: "grid", gridTemplateColumns: "repeat(10, 1fr)", gap: 6 }}>
     {Array.from({ length: 100 }, (_: unknown, i: number) => <span key={i} style={{ aspectRatio: "1", borderRadius: 6, background: on && i < k ? INK.ember : "rgba(244,237,228,0.14)", transition: `background 260ms ${EASE} ${i < k ? i * 14 : 0}ms` }} />)}
   </div>;
@@ -395,9 +404,9 @@ function FrameTop5(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><div style={{ ...TS.title, color: INK.paper }}>{D.top5Title}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-      {D.top5.map(([r, v]: [string, number], i: number) => <Fade key={r} d={400 + i * 140} y={16}>
+      {D.top5.map(([r, v]: [string, number], i: number) => <Fade key={r} d={400 + i * BEAT} y={16}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}><Wb s={r} /></span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{i === 0 ? `${NUM(v)} commits` : NUM(v)}</span></div>
-        <Bar v={v} max={D.top5[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
+        <Bar v={v} max={D.top5[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * BEAT} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
   </Shell>;
 }
@@ -423,7 +432,7 @@ function RepoRow(p: { k: string; v: string }) {
 const LYRIC_MS = 2600;
 function FrameLyrics(c: FrameCtx) {
   const [i, setI] = useState(0); const [k, setK] = useState(0);
-  useEffect(() => { let raf = 0; const t0 = performance.now() + 400;
+  useEffect(() => { let raf = 0; const t0 = performance.now() + 400; SND.lyrics(400, D.lyrics.length, LYRIC_MS);
     const step = (now: number) => { const e = Math.max(0, now - t0); const li = Math.min(D.lyrics.length - 1, Math.floor(e / LYRIC_MS)); setI(li); setK(Math.min(1, (e - li * LYRIC_MS) / (LYRIC_MS * 0.7))); raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf); }, []);
   const pitch = 168;
@@ -446,9 +455,9 @@ function FrameVerbs(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>First word of each commit</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>Your favourite verb was <span style={{ color: INK.accentLg }}>{D.verbs[0][0]}</span>.</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 32 }}>
-      {D.verbs.map(([w, v]: [string, number], i: number) => <Fade key={w} d={400 + i * 140} y={16}>
+      {D.verbs.map(([w, v]: [string, number], i: number) => <Fade key={w} d={400 + i * BEAT} y={16}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper, minWidth: 0 }}>{w}</span><span style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), flex: "none", whiteSpace: "nowrap" }}>{NUM(v)}</span></div>
-        <Bar v={v} max={D.verbs[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 140} track="rgba(244,237,228,0.12)" /></Fade>)}
+        <Bar v={v} max={D.verbs[0][1]} color={i === 0 ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * BEAT} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div>
   </Shell>;
 }
@@ -456,7 +465,7 @@ function FrameWord(c: FrameCtx) {
   return <Shell solo>
     <Fade d={100} ko><Label>Word of the year</Label></Fade>
     <div data-ko="1"><div style={{ ...TS.display, ...fitSize(D.topWord, TS.display), color: INK.paper }}><Scramble text={D.topWord} d={300} dur={1100} /></div>
-      <Fade d={1300}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.topWordCount} d={1300} /> commit messages mention it.</div></Fade></div>
+      <Fade d={1900}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}><Count to={D.topWordCount} d={1900} /> commit messages mention it.</div></Fade></div>
     <div />
   </Shell>;
 }
@@ -483,20 +492,38 @@ function FrameBigStat(p: { label: string; value: number; dp?: number; suffix?: s
   </Shell>;
 }
 // ---- pictures for the right column in square and wide, each from the story's own data
+// a streak lights day by day: a bell as each week starts (every other week when there are many), rising, and the last
+// day, in ember, rings on
+const streakNotes = (n: number, step: number, off: number) => {
+  const weeks = Math.ceil((off + n) / 7), every = weeks > 10 ? 2 : 1, out: number[][] = [];
+  for (let w = 0; w < weeks; w += every) { const i = Math.max(0, w * 7 - off); if ((n - 1 - i) * step > 120) out.push([i * step, w / Math.max(1, weeks - 1), 0]); }
+  return out.concat([[(n - 1) * step, 1, 1]]);
+};
+const CLOCK_STEP = 40; // ms between the dial's hours as they draw
+// the dial draws: in bars, a bell for each three hours as they draw, louder for more commits, and the busiest block of
+// night hours (in ember) rings on; as a span, a bell where the day starts and one, ringing on, where it ends
+const clockNotes = (p: { bars?: number[]; hot?: (h: number) => boolean; span?: number[] }) => {
+  if (p.span) return [[0, p.span[0] / 24, 0], [700, p.span[1] / 24, 1]];
+  const b = p.bars || [], sums = [0, 1, 2, 3, 4, 5, 6, 7].map((k: number) => (b[k * 3] || 0) + (b[k * 3 + 1] || 0) + (b[k * 3 + 2] || 0)), mx = Math.max(1, ...sums);
+  let hb = -1, hv = 0; sums.forEach((v: number, k: number) => { if (v > hv && [0, 1, 2].some((j: number) => !!p.hot && p.hot(k * 3 + j))) { hv = v; hb = k; } });
+  return sums.map((v: number, k: number) => [k * 3 * CLOCK_STEP, v / mx, k === hb ? 1 : 0]).filter((it: number[]) => it[1] > 0);
+};
 const TOD = (t: string) => { const m = /(\d+):(\d+)\s*([AP])/i.exec(t || ""); return m ? (Number(m[1]) % 12) + (m[3].toUpperCase() === "P" ? 12 : 0) + Number(m[2]) / 60 : 0; };
-function StreakCal() { // the streak as weeks on a calendar, Monday first, each day lighting in turn and the last in ember
+function StreakCal(p: { d: number }) { // the streak as weeks on a calendar, Monday first, each day lighting in turn and the last in ember
   const n = Math.min(D.streak.n, 140); const st = new Date(`${D.streak.fromIso}T12:00:00`); const off = isNaN(st.getTime()) ? 0 : (st.getDay() + 6) % 7;
   const cols = Math.ceil((off + n) / 7), gap = cols > 10 ? 4 : 8, cell = Math.min(30, Math.floor((326 - 28 - (cols - 1) * gap) / cols));
+  const step = Math.min(32, 2000 / n); useEffect(() => { SND.seq(p.d, streakNotes(n, step, off), FMT.two ? 0.3 : 0); }, []);
   return <div data-ko="1" role="img" aria-label={`${D.streak.n} days in a row, ${D.streak.from} to ${D.streak.to}`} style={{ display: "flex", gap: 12 }}>
     <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, rowGap: gap }}>{["M", "T", "W", "T", "F", "S", "S"].map((d: string, i: number) => <span key={i} style={{ ...TS.tick, lineHeight: `${cell}px`, width: 16, color: col(false, 0.86) }}>{d}</span>)}</div>
-    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, gridAutoFlow: "column", gridAutoColumns: `${cell}px`, gap }}>{Array.from({ length: cols * 7 }, (_: unknown, k: number) => <CalCell key={k} i={k - off} n={n} size={cell} />)}</div>
+    <div style={{ display: "grid", gridTemplateRows: `repeat(7, ${cell}px)`, gridAutoFlow: "column", gridAutoColumns: `${cell}px`, gap }}>{Array.from({ length: cols * 7 }, (_: unknown, k: number) => <CalCell key={k} i={k - off} n={n} size={cell} d={p.d} step={step} />)}</div>
   </div>;
 }
-function CalCell(p: { i: number; n: number; size: number }) { const day = p.i >= 0 && p.i < p.n; const on = useLater(day ? 900 + p.i * 32 : 0) && day;
+function CalCell(p: { i: number; n: number; size: number; d: number; step: number }) { const day = p.i >= 0 && p.i < p.n; const on = useLater(day ? p.d + p.i * p.step : 0) && day;
   return <span style={{ width: p.size, height: p.size, borderRadius: p.size / 2, background: on ? (p.i === p.n - 1 ? INK.ember : "rgba(244,237,228,0.86)") : "transparent", boxShadow: on ? "none" : `inset 0 0 0 1px rgba(244,237,228,${day ? 0.24 : 0.08})`, transition: `background 260ms ${EASE}, box-shadow 260ms` }} />; }
 // a 24-hour dial (midnight at the top): commits by hour as bars round it, or the span of one day as an arc
-function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boolean; span?: number[]; ends?: string[] }) {
-  const S = 326, C = S / 2, r0 = 80, L = 64; const on = useLater(500);
+function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boolean; span?: number[]; ends?: string[]; d?: number }) {
+  const S = 326, C = S / 2, r0 = 80, L = 64, d0 = p.d || 500; const on = useLater(d0);
+  useEffect(() => { SND.seq(d0, clockNotes(p), FMT.two ? 0.3 : 0); }, []);
   const pt = (h: number, r: number) => { const a = (h / 24) * Math.PI * 2 - Math.PI / 2; return [C + Math.cos(a) * r, C + Math.sin(a) * r]; };
   const max = p.bars ? Math.max(1, ...p.bars) : 1; const T = { fontFamily: F_MONO, fontWeight: 500, fontSize: 12, letterSpacing: "0.08em" }; // TS.tick, for SVG text
   let arc: ReactNode = null;
@@ -507,35 +534,43 @@ function Clock24(p: { label: string; bars?: number[]; hot?: (h: number) => boole
     {Array.from({ length: 24 }, (_: unknown, h: number) => { const [x1, y1] = pt(h, r0 - (h % 6 ? 7 : 12)), [x2, y2] = pt(h, r0 - 2); return <line key={`t${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(244,237,228,0.44)" strokeWidth={h % 6 ? 1 : 1.5} />; })}
     {[0, 6, 12, 18].map((h: number) => { const [x, y] = pt(h, r0 - 30); return <text key={`l${h}`} x={x} y={y + 4} textAnchor="middle" style={{ ...T, fill: "rgba(244,237,228,0.86)" }}>{["12 AM", "6 AM", "12 PM", "6 PM"][h / 6]}</text>; })}
     {p.bars ? p.bars.map((v: number, h: number) => { const len = Math.max(2, (v / max) * L), [x1, y1] = pt(h + 0.5, r0 + 8), [x2, y2] = pt(h + 0.5, r0 + 8 + len);
-      return <line key={`b${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.hot && p.hot(h) ? INK.ember : "rgba(244,237,228,0.72)"} strokeWidth={9} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 700ms ${EASE} ${h * 30}ms` }} />; }) : null}
+      return <line key={`b${h}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={p.hot && p.hot(h) ? INK.ember : "rgba(244,237,228,0.72)"} strokeWidth={9} strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={on ? 0 : 1} style={{ transition: `stroke-dashoffset 700ms ${EASE} ${h * CLOCK_STEP}ms` }} />; }) : null}
     {arc}
   </svg>;
 }
 // this year's contributions against every year before it, combined
-function YearBars() {
-  const m = /(\d{4})\D+(\d{4})/.exec(D.glow.sub || ""); const was = m ? `${m[1]}–${m[2]}` : "Before"; const on = useLater(400);
+function YearBars(p: { d: number }) {
+  const m = /(\d{4})\D+(\d{4})/.exec(D.glow.sub || ""); const was = m ? `${m[1]}–${m[2]}` : "Before"; const on = useLater(p.d);
   const rows: [string, number, boolean][] = [[was, D.before, false], [String(D.year), D.contributions, true]]; const max = Math.max(1, ...rows.map((r: [string, number, boolean]) => r[1])); const H = 280;
+  useEffect(() => { SND.seq(p.d, rows.map(([, v, now]: [string, number, boolean], i: number) => [i * BEAT, v / max, now ? 1 : 0]), 0.3); }, []);
   return <div data-ko="1" role="img" aria-label={`${NUM(D.contributions)} contributions in ${D.year}, against ${NUM(D.before)} in ${was} combined`} style={{ display: "flex", alignItems: "flex-end", gap: 40 }}>
     {rows.map(([l, v, now]: [string, number, boolean], i: number) => <div key={l} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: 96 }}>
-      <Later d={400 + i * 220 + 900} style={{ ...TS.label, color: now ? INK.accentSm : col(false, 0.9) }}>{NUM(v)}</Later>
-      <div style={{ width: 96, height: Math.max(6, (v / max) * H), borderRadius: 12, background: now ? INK.ember : "rgba(244,237,228,0.5)", transformOrigin: "50% 100%", transform: on ? "scaleY(1)" : "scaleY(0)", transition: `transform 1000ms ${EASE} ${i * 220}ms` }} />
-      <span style={{ ...TS.label, color: col(false, 0.9), whiteSpace: "nowrap", opacity: on ? 1 : 0, transition: `opacity 400ms ${EASE} ${i * 220}ms` }}>{l}</span>
+      <Later d={p.d + i * BEAT + 900} style={{ ...TS.label, color: now ? INK.accentSm : col(false, 0.9) }}>{NUM(v)}</Later>
+      <div style={{ width: 96, height: Math.max(6, (v / max) * H), borderRadius: 12, background: now ? INK.ember : "rgba(244,237,228,0.5)", transformOrigin: "50% 100%", transform: on ? "scaleY(1)" : "scaleY(0)", transition: `transform 1000ms ${EASE} ${i * BEAT}ms` }} />
+      <span style={{ ...TS.label, color: col(false, 0.9), whiteSpace: "nowrap", opacity: on ? 1 : 0, transition: `opacity 400ms ${EASE} ${i * BEAT}ms` }}>{l}</span>
     </div>)}
   </div>;
 }
 function StreakDots() {
-  return <div style={{ display: "flex", flexWrap: "wrap", gap: 6, width: 326 }}>{Array.from({ length: Math.min(D.streak.n, 120) }, (_: unknown, i: number) => <StreakDot key={i} i={i} />)}</div>;
+  const n = Math.min(D.streak.n, 120), step = Math.min(30, 2000 / n); useEffect(() => { SND.seq(1500, streakNotes(n, step, 0), 0); }, []);
+  return <div style={{ display: "flex", flexWrap: "wrap", gap: 6, width: 326 }}>{Array.from({ length: n }, (_: unknown, i: number) => <StreakDot key={i} i={i} step={step} />)}</div>;
 }
-function StreakDot(p: { i: number }) { const on = useLater(1500 + p.i * 30); return <div style={{ width: 10, height: 10, borderRadius: 5, background: on ? (p.i === Math.min(D.streak.n, 120) - 1 ? INK.ember : "rgba(244,237,228,0.86)") : "rgba(244,237,228,0.14)", transition: "background 200ms" }} />; }
+function StreakDot(p: { i: number; step: number }) { const on = useLater(1500 + p.i * p.step); return <div style={{ width: 10, height: 10, borderRadius: 5, background: on ? (p.i === Math.min(D.streak.n, 120) - 1 ? INK.ember : "rgba(244,237,228,0.86)") : "rgba(244,237,228,0.14)", transition: "background 200ms" }} />; }
 // ---------- 5 · Hours (vertical stack)
 const HOUR_LBL = (h: number) => `${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "A" : "P"}`;
 function FrameHours(c: FrameCtx) {
   const [guess, setGuess] = useState<number | null>(null); const [rev, setRev] = useState(false); const [hov, setHov] = useState<number | null>(null);
-  const pick = (h: number) => { if (rev) return; setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 760); };
+  const pick = (h: number) => { if (rev) return; SND.pick(h / 23); setGuess(h); window.setTimeout(() => { setRev(true); c.unlock(); }, 760); };
   const max = Math.max(1, ...D.hours), DOTS = 18; const PK = D.peakHour;
+  // the reveal fills the hours RS ms apart: a bell for each three hours, louder for more commits, then the peak rings
+  // (or, if you knew it, a small resolve)
+  const RS = 40;
+  useEffect(() => { if (!rev) return; const sums = [0, 1, 2, 3, 4, 5, 6, 7].map((k: number) => D.hours[k * 3] + D.hours[k * 3 + 1] + D.hours[k * 3 + 2]), mx = Math.max(1, ...sums);
+    SND.seq(0, sums.map((v: number, k: number) => [k * 3 * RS, v / mx, 0]).filter((it: number[]) => it[1] > 0).concat(guess === PK ? [] : [[PK * RS + 160, 1, 1]]), 0);
+    if (guess === PK) SND.knew(PK * RS + 160); }, [rev]);
   const two = FMT.two;
   // Skip sits by the question: top right on the phone story, under the question in two columns (inside its clearing)
-  const skip = !rev && guess === null ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), ...(two ? { display: "inline-block", margin: "16px -8px -8px" } : { position: "absolute", right: 0, top: 0, margin: -8 }), padding: 8, cursor: "pointer" }}>Skip</button> : null;
+  const skip = !rev && guess === null ? <button data-interactive="1" onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); SND.tap(); setRev(true); c.unlock(); }} style={{ all: "unset", ...TS.label, color: col(false, 0.92), ...(two ? { display: "inline-block", margin: "16px -8px -8px" } : { position: "absolute", right: 0, top: 0, margin: -8 }), padding: 8, cursor: "pointer" }}>Skip</button> : null;
   return <div style={two ? { position: "absolute", left: FMT.colX, width: 652 + FMT.gap, top: 88, bottom: 48, display: "grid", gridTemplateColumns: "326px 326px", columnGap: FMT.gap, alignItems: "center" } : { position: "absolute", left: M, right: M, top: 88, bottom: 48 }}>
     <div data-ko="1" style={{ height: two ? "auto" : 104, alignSelf: two ? "start" : undefined }}>
       <Label style={{ paddingRight: !rev && guess === null && !two ? 56 : 0 }}>{`When you ship · ${D.tz.long}`}</Label>
@@ -550,8 +585,8 @@ function FrameHours(c: FrameCtx) {
           style={{ all: "unset", cursor: open ? "pointer" : "default", display: "flex", alignItems: "center", height: 24, gap: 16, margin: "0 -8px", padding: "0 8px", borderRadius: 12, background: hv ? "rgba(244,237,228,0.08)" : "transparent", transition: "background 160ms" }}>
           <span style={{ width: 40, flex: "none", display: "flex", justifyContent: "flex-end" }}><span style={{ ...TS.label, height: 20, lineHeight: "20px", padding: "0 6px", marginRight: -6, borderRadius: 10, background: g ? (peak && rev ? INK.ember : INK.paper) : "transparent", color: g ? INK.riso : peak && rev ? INK.accentSm : hv ? INK.paper : col(false, 0.92), transition: `background 200ms ${EASE}, color 200ms` }}>{HOUR_LBL(h)}</span></span>
           <span style={{ display: "flex", gap: 4, flex: 1 }}>{Array.from({ length: DOTS }, (_: unknown, i: number) => { const lit = rev ? i < n : g;
-            return <span key={i} style={{ width: 8, height: 8, borderRadius: 4, background: lit ? (rev ? (peak ? INK.ember : "rgba(244,237,228,0.88)") : INK.paper) : "transparent", boxShadow: lit ? "none" : `inset 0 0 0 1px rgba(244,237,228,${hv ? 0.44 : 0.16})`, transition: rev ? `background 240ms ${EASE} ${h * 30 + i * 12}ms, box-shadow 240ms ${EASE} ${h * 30 + i * 12}ms` : `background 200ms ${EASE} ${i * 12}ms, box-shadow 200ms ${EASE} ${i * 12}ms` }} />; })}</span>
-          <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak ? INK.accentSm : col(false, 0.92), opacity: rev ? 1 : 0, transition: `opacity 300ms ${h * 30 + 300}ms` }}>{NUM(v)}</span>
+            return <span key={i} style={{ width: 8, height: 8, borderRadius: 4, background: lit ? (rev ? (peak ? INK.ember : "rgba(244,237,228,0.88)") : INK.paper) : "transparent", boxShadow: lit ? "none" : `inset 0 0 0 1px rgba(244,237,228,${hv ? 0.44 : 0.16})`, transition: rev ? `background 240ms ${EASE} ${h * RS + i * 12}ms, box-shadow 240ms ${EASE} ${h * RS + i * 12}ms` : `background 200ms ${EASE} ${i * 12}ms, box-shadow 200ms ${EASE} ${i * 12}ms` }} />; })}</span>
+          <span style={{ ...TS.label, width: 40, textAlign: "right", color: peak ? INK.accentSm : col(false, 0.92), opacity: rev ? 1 : 0, transition: `opacity 300ms ${h * RS + 300}ms` }}>{NUM(v)}</span>
         </button>; })}
     </div>
     {two ? null : skip}
@@ -561,9 +596,9 @@ function FrameWeek(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>{`${PER(2)} by weekday`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.weekTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-      {D.weekdays.map(([d, v]: [string, number], i: number) => <Fade key={d} d={400 + i * 100} y={12}>
+      {D.weekdays.map(([d, v]: [string, number], i: number) => <Fade key={d} d={400 + i * BEAT} y={12}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}><span style={{ ...TS.label, width: 40, color: i === D.topDay ? INK.accentSm : col(false, 0.92) }}>{d}</span>
-          <div style={{ flex: 1 }}><Bar v={v} max={D.weekdays[D.topDay][1]} color={i === D.topDay ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * 100} track="rgba(244,237,228,0.1)" /></div>
+          <div style={{ flex: 1 }}><Bar v={v} max={D.weekdays[D.topDay][1]} color={i === D.topDay ? INK.ember : "rgba(244,237,228,0.82)"} d={500 + i * BEAT} track="rgba(244,237,228,0.1)" /></div>
           <span style={{ ...TS.label, width: 40, textAlign: "right", color: col(false, 0.92) }}>{NUM(v)}</span></div></Fade>)}
     </div>
     <Fade d={1300} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.weekSub}</div></Fade>
@@ -582,9 +617,9 @@ function FrameLang(c: FrameCtx) {
     <div data-ko="1"><div style={{ ...TS.hero, color: INK.paper }}><Count to={D.langShare} d={200} dur={1200} /><span style={{ ...TS.stat, color: INK.accentLg, marginLeft: 8 }}>%</span></div>
       <Fade d={1000}><div style={{ ...TS.title, color: INK.paper, marginTop: 24 }}>{D.langLine}</div></Fade></div>
     {FMT.two ? <div data-ko="1" style={{ width: 326, display: "flex", flexDirection: "column", gap: 28 }}>
-      {D.langs.map(([l, v]: [string, number], i: number) => <Fade key={l} d={800 + i * 100} y={12}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><Later d={900 + i * 100 + 700} style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</Later></div>
-        <Bar v={v} max={D.langs[0][1]} color={colors[i]} d={900 + i * 100} track="rgba(244,237,228,0.12)" /></Fade>)}
+      {D.langs.map(([l, v]: [string, number], i: number) => <Fade key={l} d={1400 + i * BEAT} y={12}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 16, marginBottom: 12 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><Later d={1500 + i * BEAT + 700} style={{ ...TS.label, color: i === 0 ? INK.accentSm : col(false, 0.92), whiteSpace: "nowrap" }}>{NUM(v)}</Later></div>
+        <Bar v={v} max={D.langs[0][1]} color={colors[i]} d={1500 + i * BEAT} track="rgba(244,237,228,0.12)" /></Fade>)}
     </div> : <Fade d={1300} ko>
       <div style={{ display: "flex", gap: 4, height: 12 }}>{D.langs.map(([l]: [string, number], i: number) => <div key={l} style={{ height: 12, borderRadius: 6, flex: "none", background: colors[i], width: on ? share[i] : 0, transition: `width 900ms ${EASE} ${i * 80}ms` }} />)}</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "12px 24px", marginTop: 24 }}>{D.langs.map(([l, v]: [string, number], i: number) => <span key={l} style={{ ...TS.label, color: col(false, 0.92), display: "flex", alignItems: "center", gap: 8 }}><span style={{ width: 8, height: 8, borderRadius: 4, background: colors[i] }} />{l} {NUM(v)}</span>)}</div>
@@ -614,8 +649,8 @@ function FrameAgents(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>Who wrote the commits</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{D.agentsTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 40 }}>
-      <div><div style={{ ...TS.stat, color: INK.paper }}><Count to={D.commits} d={300} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>by you</div><div style={{ marginTop: 16 }}><Bar v={D.commits} max={D.commits + D.agents} color="rgba(244,237,228,0.88)" d={500} track="rgba(244,237,228,0.1)" /></div></div>
-      <div><div style={{ ...TS.stat, color: INK.accentLg }}><Count to={D.withAgents} d={700} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>with coding agents</div><div style={{ marginTop: 16 }}><Bar v={D.withAgents} max={D.commits + D.agents} color={INK.ember} d={900} track="rgba(244,237,228,0.1)" /></div></div>
+      <div><div style={{ ...TS.stat, color: INK.paper }}><Count to={D.commits} d={300} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>by you</div><div style={{ marginTop: 16 }}><Bar v={D.commits} max={D.commits + D.agents} color="rgba(244,237,228,0.88)" d={300} quiet track="rgba(244,237,228,0.1)" /></div></div>
+      <div><div style={{ ...TS.stat, color: INK.accentLg }}><Count to={D.withAgents} d={1900} /></div><div style={{ ...TS.body, color: INK.paper, marginTop: 8 }}>with coding agents</div><div style={{ marginTop: 16 }}><Bar v={D.withAgents} max={D.commits + D.agents} color={INK.ember} d={1900} quiet track="rgba(244,237,228,0.1)" /></div></div>
     </div>
     <Fade d={1400} ko><div style={{ ...TS.note, color: col(false, 0.88) }}>{D.agentsSub}</div></Fade>
   </Shell>;
@@ -654,6 +689,8 @@ function HarnessRing(p: { tools: Tool[]; size: number; pct: number[]; reduced: b
       const o = clampN((P - (n === 1 ? 0 : g.s0 - cap)) / (2 * cap), 0, 1), f = n === 1 ? P : clampN((P - g.s0 - cap) / Math.max(1e-6, g.s1 - g.s0), 0, 1);
       el.style.strokeDashoffset = String(1 - Math.max(f, 1e-4)); el.style.opacity = String(o); }); // a hair of line, so the dot shows while it fades in
     if (p.reduced) { show(1); return undefined; }
+    SND.ring(segs.map((g: { s0: number; s1: number }) => { const a = T * easeAt(Math.max(0, g.s0)), b = T * easeAt(Math.min(1, g.s1)), len = Math.max(260, b - a);
+      return [Math.max(0, Math.round((a + b) / 2 - len / 2)), Math.round(len)]; }), -1, 1, 1.4); // each segment swells as the sweep draws it, as the year ring's parts do
     let raf = 0, t0 = -1; // timed from its first frame, on the frames' own clock
     const step = (now: number) => { if (t0 < 0) t0 = now; const t = Math.min(1, (now - t0) / T); show(EASE_FN(t)); if (t < 1) raf = requestAnimationFrame(step); };
     raf = requestAnimationFrame(step); return () => cancelAnimationFrame(raf);
@@ -692,6 +729,7 @@ type CrewRow = { name: string; i: number; note: string; days: number[] };
 function FrameCrew(c: FrameCtx) {
   const K = D.crew, W = 326, N = Math.max(1, K.span - 1), T = 1800, on = useLater(450);
   const at = (r: CrewRow) => (c.reduced ? 0 : 450 + Math.round(T * easeAt(r.days.length ? Math.min(...r.days) / N : 0)));
+  useEffect(() => { if (c.reduced) return; SND.seq(0, K.rows.map((r: CrewRow, j: number) => [at(r), 0.45 + (0.55 * j) / Math.max(1, K.rows.length - 1), 0]), 0); }, []); // a bell as the sweep reaches each tool's first day, as its name comes in
   return <Shell>
     <Fade d={100} ko><Label>When each tool joined</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{K.title}</div></Fade>
     <div data-ko="1" role="img" aria-label={`Days each AI tool was used across the year: ${K.rows.map((r: CrewRow) => `${r.name}, ${r.note.toLowerCase()}, ${r.days.length} days`).join("; ")}`} style={{ display: "flex", flexDirection: "column", gap: 20 }}>
@@ -718,7 +756,7 @@ function Legend(p: { tools: RecentTool[] }) {
 }
 // a kind's bar: its length against the largest kind, split by agent in the ring's colours
 function StackBar(p: { per: number[]; ids: number[]; total: number; max: number; d: number }) {
-  const on = useLater(p.d);
+  const on = useLater(p.d); useEffect(() => { SND.bar(p.d, p.total / Math.max(1e-9, p.max)); }, []);
   return <div style={{ height: 12, borderRadius: 6, background: "rgba(244,237,228,0.1)", overflow: "hidden" }}>
     <div style={{ display: "flex", gap: 2, height: 12, width: on ? `${Math.max(2, (p.total / p.max) * 100)}%` : "0%", transition: `width 900ms ${EASE}` }}>
       {p.per.map((v: number, k: number) => (v > 0 ? <div key={k} style={{ flex: `${v} 0 0`, minWidth: 4, borderRadius: 6, background: RING_INK[p.ids[k] % RING_INK.length] }} /> : null))}
@@ -730,9 +768,9 @@ function FrameDid(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>{`${R.label} · What they did`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{R.didTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: kinds.length > 4 ? 16 : 24 }}>
-      {kinds.map(([l, n, per]: [string, number, number[]], k: number) => <Fade key={l} d={300 + k * 110} y={12}>
+      {kinds.map(([l, n, per]: [string, number, number[]], k: number) => <Fade key={l} d={300 + k * BEAT} y={12}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, marginBottom: 8 }}><span style={{ ...TS.body, color: INK.paper }}>{l}</span><span style={{ ...TS.label, color: k === 0 ? INK.accentSm : col(false, 0.92) }}>{NUM(n)}</span></div>
-        <StackBar per={per} ids={ids} total={n} max={max} d={500 + k * 110} />
+        <StackBar per={per} ids={ids} total={n} max={max} d={500 + k * BEAT} />
       </Fade>)}
     </div>
     <Fade d={1300} ko>{doers.length > 1 ? <Legend tools={doers} /> : null}<div style={{ ...TS.note, color: col(false, 0.88), marginTop: doers.length > 1 ? 12 : 0 }}>{R.didSub}</div></Fade>
@@ -741,7 +779,7 @@ function FrameDid(c: FrameCtx) {
 // each agent's models as one bar, its colour fading from its main model to the rest
 const MODEL_FADE = [1, 0.55, 0.32];
 function ModelBar(p: { shares: number[]; i: number; d: number }) {
-  const on = useLater(p.d), fade = MODEL_FADE;
+  const on = useLater(p.d), fade = MODEL_FADE; useEffect(() => { SND.bar(p.d, 1); }, []);
   return <div style={{ display: "flex", gap: 2, height: 12, width: on ? "100%" : "0%", transition: `width 900ms ${EASE}` }}>
     {p.shares.map((s: number, k: number) => <div key={k} style={{ flex: `${s} 0 0`, minWidth: 6, borderRadius: 6, background: RING_INK[p.i % RING_INK.length], opacity: fade[k] || 0.25 }} />)}</div>;
 }
@@ -750,9 +788,9 @@ function FrameModels(c: FrameCtx) {
   return <Shell>
     <Fade d={100} ko><Label>{`${R.label} · Models`}</Label><div style={{ ...TS.title, color: INK.paper, marginTop: 16 }}>{R.modelsTitle}</div></Fade>
     <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: rows.length > 3 ? 20 : 28 }}>
-      {rows.map((t: RecentTool, k: number) => <Fade key={t.name} d={300 + k * 140} y={12}>
+      {rows.map((t: RecentTool, k: number) => <Fade key={t.name} d={300 + k * BEAT} y={12}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 10 }}><Chip name={t.name} i={t.i} size={28} /><span style={{ ...TS.body, color: INK.paper }}>{t.name}</span></div>
-        <ModelBar shares={t.models.map((m: [string, number]) => m[1])} i={t.i} d={500 + k * 140} />
+        <ModelBar shares={t.models.map((m: [string, number]) => m[1])} i={t.i} d={500 + k * BEAT} />
         <div style={{ ...TS.note, color: col(false, 0.88), marginTop: 8, display: "flex", flexWrap: "wrap", columnGap: 16, rowGap: 2 }}>
           {t.models.map(([m, s]: [string, number], j: number) => <span key={m} style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
             <span aria-hidden="true" style={{ width: 10, height: 6, borderRadius: 3, background: RING_INK[t.i % RING_INK.length], opacity: MODEL_FADE[j] || 0.25 }} />{`${m} ${s}%`}</span>)}
@@ -768,7 +806,7 @@ function TokenRows(p: { d: number }) {
   return <div data-ko="1" style={{ display: "flex", flexDirection: "column", gap: 16, width: FMT.two ? 326 : undefined }}>
     {rows.map((t: RecentTool, k: number) => <div key={t.name}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}><Chip name={t.name} i={t.i} size={20} /><span style={{ ...TS.body, color: INK.paper, flex: 1 }}>{t.name}</span><span style={{ ...TS.label, color: col(false, 0.92) }}>{t.readShort}</span></div>
-      <Bar v={t.read} max={max} color={RING_INK[t.i % RING_INK.length]} d={p.d + k * 140} track="rgba(244,237,228,0.1)" />
+      <Bar v={t.read} max={max} color={RING_INK[t.i % RING_INK.length]} d={p.d + k * BEAT} track="rgba(244,237,228,0.1)" pan={FMT.two ? 0.3 : 0} />
     </div>)}
   </div>;
 }
@@ -777,7 +815,7 @@ function TokenRows(p: { d: number }) {
 function FrameArchetype(c: FrameCtx) {
   return <Shell solo sideLast>
     <Fade d={100} ko><Label>Your builder type</Label></Fade>
-    <div data-ko="1" style={{ ...TS.display, ...fitAll(D.archetype, TS.display, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={700} dur={1100} /></div></div>
+    <div data-ko="1" style={{ ...TS.display, ...fitAll(D.archetype, TS.display, { wrap: 1 }), color: INK.amber }}><div><Scramble text={D.archetype[0]} d={300} dur={1000} /></div><div><Scramble text={D.archetype[1]} d={1500} dur={1100} /></div></div>
     <Fade d={1700} ko><div style={{ display: "grid", gridTemplateColumns: "minmax(120px, max-content) 1fr", columnGap: 16, rowGap: 24, alignItems: "baseline" }}>
       {[D.archetypeStats[1], D.archetypeStats[0]].map(([v, l]: [string, string]) => [<span key={`v${l}`} style={{ ...TS.stat, color: INK.paper }}>{v}</span>, <span key={`l${l}`} style={{ ...TS.body, color: col(false, 0.92) }}><Wb s={l} /></span>])}
     </div></Fade>
@@ -901,7 +939,7 @@ function CardSlot(p: { card: CardSlotProps; w: number; flip?: boolean; lenticula
   };
   const face: CSSProperties = { position: "absolute", inset: 0, backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" };
   const Tag = (p.flip ? "button" : "div") as "button";
-  const flip = (to: boolean) => { setOwn(to); if (p.onFlip) p.onFlip(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
+  const flip = (to: boolean) => { setOwn(to); SND.flip(to); if (p.onFlip) p.onFlip(to); s.next = performance.now() + LENS.hold; setTurning(true); window.clearTimeout(turnT.current); turnT.current = window.setTimeout(() => setTurning(false), 480); };
   return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: n > 1 ? 6 : 16 }}>
     <div data-card-slot="1" style={{ perspective: 900, filter: p.light ? "drop-shadow(0 0 0.75px rgba(26,26,31,0.55)) drop-shadow(0 24px 32px rgba(26,26,31,0.24))" : "drop-shadow(0 24px 32px rgba(0,0,0,0.4))" /* light paper bodies (G3 Fade) need a hairline edge on the riso-paper scene */ }}>
       {/* the tilt (pointer, drag or the idle float) turns the card and its corner control together; the flip turns only the faces */}
@@ -1044,6 +1082,7 @@ function FrameRing(c: FrameCtx) {
   // The phone keeps its one column.
   const size = FMT.two ? Math.min(440, FMT.h - 324) : clampN(FMT.h - 476, 260, 360);
   const pick = (i: number) => { setSel(i); c.hold(); };
+  useEffect(() => { if (!c.reduced) SND.ring(Object.keys(RING_T).map((k: string) => RING_T[k]), RING_DONE); }, []); // a swell for each part as it draws
   const head = <Fade d={100} ko><Label light>Your card’s second view</Label><div style={{ ...TS.title, color: INK.riso, marginTop: 16 }}>Your year, woven into one ring.</div></Fade>;
   const key = <Fade d={RING_ROWS[0]} y={12} ko>
     <div role="group" aria-label="The ring’s four parts" style={{ display: "flex", columnGap: 18, boxShadow: "inset 0 -1px 0 rgba(26,26,31,0.16)", ...(FMT.two ? { width: "fit-content", margin: "0 auto" } : {}) }}>
@@ -1352,9 +1391,9 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 3, name: "Favourite verb", dur: 6000, when: D.verbs.length >= 3, render: (c: FrameCtx) => <FrameVerbs {...c} /> },
   { scene: 3, name: "Word of the year", dur: 5500, when: !!D.topWord, render: (c: FrameCtx) => <FrameWord {...c} /> },
   { scene: 4, name: "Tour dates", dur: 7000, when: D.tour.length >= 3, render: (c: FrameCtx) => <FrameTour {...c} /> },
-  { scene: 4, name: "Busiest day", dur: 5500, when: D.busiest.n >= 2, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line={`${PER(D.busiest.n)} in one day.`} sub={D.busiest.first ? NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`) : ""} graph={D.busiest.first ? <Clock24 span={[TOD(D.busiest.first), TOD(D.busiest.last)]} ends={[D.busiest.first, D.busiest.last]} label={`${D.busiest.date}: the first commit at ${D.busiest.first}, the last at ${D.busiest.last}`} /> : undefined} /> },
-  { scene: 4, name: "Longest streak", dur: 5500, when: D.streak.n >= 2, render: () => <FrameBigStat label="Longest streak" value={D.streak.n} line="days in a row." sub={`${D.streak.from} → ${D.streak.to}`} extra={<StreakDots />} graph={<StreakCal />} /> },
-  { scene: 4, name: "Late nights", dur: 5500, when: LOCAL && D.late.commits > 0, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} graph={<Clock24 bars={D.hours} hot={(h: number) => h >= 22 || h < 4} label={`Commits by hour of the day; ${D.late.share}% between 10 PM and 4 AM`} />} /> },
+  { scene: 4, name: "Busiest day", dur: 5500, when: D.busiest.n >= 2, render: () => <FrameBigStat label={`Busiest day · ${D.busiest.date}`} value={D.busiest.n} line={`${PER(D.busiest.n)} in one day.`} sub={D.busiest.first ? NB(`First at ${D.busiest.first}. Last at ${D.busiest.last}.`) : ""} graph={D.busiest.first ? <Clock24 d={1500} span={[TOD(D.busiest.first), TOD(D.busiest.last)]} ends={[D.busiest.first, D.busiest.last]} label={`${D.busiest.date}: the first commit at ${D.busiest.first}, the last at ${D.busiest.last}`} /> : undefined} /> },
+  { scene: 4, name: "Longest streak", dur: 5500, when: D.streak.n >= 2, render: () => <FrameBigStat label="Longest streak" value={D.streak.n} line="days in a row." sub={`${D.streak.from} → ${D.streak.to}`} extra={<StreakDots />} graph={<StreakCal d={1500} />} /> },
+  { scene: 4, name: "Late nights", dur: 5500, when: LOCAL && D.late.commits > 0, render: () => <FrameBigStat label="Night shift · 10 PM to 4 AM" value={D.late.share} suffix="%" line="of commits after dark." sub={NB(`${D.late.commits} commits between 10 PM and 4 AM.`)} graph={<Clock24 d={1500} bars={D.hours} hot={(h: number) => h >= 22 || h < 4} label={`Commits by hour of the day; ${D.late.share}% between 10 PM and 4 AM`} />} /> },
   { scene: 5, name: "Guess your hour", dur: 6000, wait: true, when: LOCAL, render: (c: FrameCtx) => <FrameHours {...c} /> },
   { scene: 5, name: D.weekTitle, dur: 6000, when: D.weekdays.reduce((t: number, w: [string, number]) => t + w[1], 0) >= 7, render: (c: FrameCtx) => <FrameWeek {...c} /> },
   { scene: 7, name: `${D.langShare}% ${D.langs.length ? D.langs[0][0] : ""}`, dur: 6000, when: LOCAL && D.langs.length > 0, render: (c: FrameCtx) => <FrameLang {...c} /> },
@@ -1364,7 +1403,7 @@ const ALL_FRAMES: FrameOpt[] = [
   { scene: 7, name: "When each tool joined", dur: 6500, when: !!D.crew, render: (c: FrameCtx) => <FrameCrew {...c} /> },
   { scene: 10, name: "What the agents did", dur: 6500, when: !!(D.recent && D.recent.didOn), render: (c: FrameCtx) => <FrameDid {...c} /> },
   { scene: 10, name: "Models", dur: 6000, when: !!(D.recent && D.recent.modelsOn), render: (c: FrameCtx) => <FrameModels {...c} /> },
-  { scene: 10, name: "Tokens read", dur: 6500, when: !!(D.recent && D.recent.tokensOn), render: () => <FrameBigStat label={`${D.recent.label} · Tokens`} value={D.recent.hero} dp={D.recent.heroDp} line={D.recent.tokensLine} sub={D.recent.tokensSub} graph={<TokenRows d={700} />} extra={<TokenRows d={1600} />} /> },
+  { scene: 10, name: "Tokens read", dur: 6500, when: !!(D.recent && D.recent.tokensOn), render: () => <FrameBigStat label={`${D.recent.label} · Tokens`} value={D.recent.hero} dp={D.recent.heroDp} line={D.recent.tokensLine} sub={D.recent.tokensSub} graph={<TokenRows d={1500} />} extra={<TokenRows d={1600} />} /> },
   { scene: 8, name: "Builder type", dur: 6500, render: (c: FrameCtx) => <FrameArchetype {...c} /> },
   { scene: 9, name: "Your year ring", dur: 10500, when: RING_ON, render: (c: FrameCtx) => <FrameRing {...c} /> },
   { scene: 9, name: "Card", dur: 0, render: (c: FrameCtx) => <FrameCard {...c} /> },
@@ -1406,15 +1445,21 @@ function BuilderWrappedStory(props: ProtoProps) {
   const fills = useRef<(HTMLDivElement | null)[]>([]); const [userPaused, setUserPaused] = useState(false); const userPausedRef = useRef(false); const downAt = useRef(0); const holdTimer = useRef(0);
   const go = (n: number) => { const k = Math.max(0, Math.min(FRAMES.length - 1, n)); if (k === idxRef.current) return; const turn = FRAMES[k].scene !== FRAMES[idxRef.current].scene;
     idxRef.current = k; elapsed.current = 0; unlocked.current = false; setIdx(k); setNonce((x: number) => x + 1); if (props.onFrame) props.onFrame(k);
+    SND.frame(turn, turn && !reduced ? SCENE_TRANS[FRAMES[k].scene] || null : null, FRAMES[k].scene, reduced ? 0.4 : 1.1, k); // the chapter's sound, and which screen this is (each screen's numbers have their own voice)
     window.clearTimeout(swapT.current);
     if (turn) { const hold = reduced ? HOLD_REDUCED_MS : HOLD_MS[SCENE_TRANS[FRAMES[k].scene]] || 620; holdUntil.current = performance.now() + hold; setLeaving(true); if (eng.current) eng.current.setKo([]);
       swapT.current = window.setTimeout(() => { setShown((o: { i: number; n: number }) => ({ i: idxRef.current, n: o.n + 1 })); setLeaving(false); }, hold); }
     else { holdUntil.current = 0; setShown((o: { i: number; n: number }) => ({ i: k, n: o.n + 1 })); setLeaving(false); } };
   useEffect(() => () => window.clearTimeout(swapT.current), []);
-  const toggle = () => { userPausedRef.current = !userPausedRef.current; setUserPaused(userPausedRef.current); };
-  const api = useRef({ go, toggle });
-  api.current.go = go; api.current.toggle = toggle;
-  useEffect(() => { const w = window as unknown as { __bw?: { go: (n: number) => void; count: number; pause: (b: boolean) => void } }; w.__bw = { go: (n: number) => api.current.go(n), count: FRAMES.length, pause: (b: boolean) => { paused.current = b; } }; }, []);
+  const toggle = () => { userPausedRef.current = !userPausedRef.current; setUserPaused(userPausedRef.current); duck(); SND.tap(); };
+  const duck = () => SND.pause(paused.current || userPausedRef.current); // held or paused, the bed steps back
+  const [sound, setSound] = useState(SND.on()); const toggleSound = () => { const v = !SND.on(); SND.set(v); setSound(v); };
+  const api = useRef({ go, toggle, toggleSound });
+  api.current.go = go; api.current.toggle = toggle; api.current.toggleSound = toggleSound;
+  useEffect(() => { const w = window as unknown as { __bw?: { go: (n: number) => void; count: number; pause: (b: boolean) => void; sound: typeof sndEngine } }; w.__bw = { go: (n: number) => api.current.go(n), count: FRAMES.length, pause: (b: boolean) => { paused.current = b; }, sound: sndEngine }; }, []);
+  // sound may start only after a press: the first one anywhere unlocks it
+  useEffect(() => { const u = () => SND.unlock(idxRef.current > 0 || burstAt.current > 0); window.addEventListener("pointerdown", u, true); window.addEventListener("pointerup", u, true); window.addEventListener("keydown", u, true);
+    return () => { window.removeEventListener("pointerdown", u, true); window.removeEventListener("pointerup", u, true); window.removeEventListener("keydown", u, true); }; }, []);
   // scale the stage to its box: contained for Vertical and Square, filling the window for Wide
   useEffect(() => { const el = outer.current; if (!el) return; const fit = () => { const W = window.innerWidth, H = window.innerHeight; setWin((o: { w: number; h: number }) => (o.w === W && o.h === H ? o : { w: W, h: H }));
       const L = layoutFor(fmt, W, H); const w = el.clientWidth || W;
@@ -1459,17 +1504,17 @@ function BuilderWrappedStory(props: ProtoProps) {
       });
       eng.current.setKo(rects); };
     const ids = [60, 200, 900, 2000, 3200].map((ms: number) => window.setTimeout(measure, ms)); return () => ids.forEach((i: number) => window.clearTimeout(i)); }, [shown.n, scale, fmt]);
-  useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") api.current.go(idxRef.current + 1); else if (ev.key === "ArrowLeft") api.current.go(idxRef.current - 1); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  useEffect(() => { const k = (ev: KeyboardEvent) => { if (MODAL.current) { if (ev.key === "Escape") { ev.preventDefault(); MODAL.current(); } return; } if (ev.key === "ArrowRight") { SND.tap(); api.current.go(idxRef.current + 1); } else if (ev.key === "ArrowLeft") { SND.tap(); api.current.go(idxRef.current - 1); } else if ((ev.key === "m" || ev.key === "M") && !ev.metaKey && !ev.ctrlKey && !ev.altKey) api.current.toggleSound(); else if ((ev.key === " " || ev.key === "Enter") && !(ev.target instanceof HTMLButtonElement)) { ev.preventDefault(); if (START.current) START.current(); else if (ev.key === " ") api.current.toggle(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
   const f = FRAMES[idx]; const light = f.scene === 9;
   const isInteractive = (t: EventTarget | null) => { let n = t as HTMLElement | null; while (n && n !== stage.current) { if (n.dataset && n.dataset.interactive) return true; n = n.parentElement; } return false; };
-  const onDown = (e: { target: EventTarget | null }) => { if (isInteractive(e.target)) return; downAt.current = performance.now(); holdTimer.current = window.setTimeout(() => { paused.current = true; }, 220); };
-  const onUp = (e: { target: EventTarget | null; clientX: number }) => { window.clearTimeout(holdTimer.current); const held = performance.now() - downAt.current; const wasPaused = paused.current; paused.current = false;
+  const onDown = (e: { target: EventTarget | null }) => { if (isInteractive(e.target)) return; downAt.current = performance.now(); holdTimer.current = window.setTimeout(() => { paused.current = true; duck(); }, 220); };
+  const onUp = (e: { target: EventTarget | null; clientX: number }) => { window.clearTimeout(holdTimer.current); const held = performance.now() - downAt.current; const wasPaused = paused.current; paused.current = false; if (wasPaused) duck();
     if (isInteractive(e.target) || downAt.current === 0) return; downAt.current = 0; if (wasPaused && held > 300) return;
-    const s = stage.current; if (!s) return; const r = s.getBoundingClientRect(); const left = (e.clientX - r.left) < r.width / 3;
+    const s = stage.current; if (!s) return; const r = s.getBoundingClientRect(); const left = (e.clientX - r.left) < r.width / 3; SND.tap(); // a press answers with the quietest sound
     if (left) go(idxRef.current - 1); else { const fr = FRAMES[idxRef.current]; if (fr.wait && !unlocked.current) return; go(idxRef.current + 1); } };
   const fxCtl: FxCtl = {
-    hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); },
-    burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); },
+    hold: (v: number) => { const e = eng.current; if (e && idxRef.current === 0 && performance.now() - burstAt.current > 4000) e.setOv(0.12 + 0.3 * v * v, 3); if (fxr.current) fxr.current.hold(v); SND.hold(v); },
+    burst: () => { burstAt.current = performance.now(); const e = eng.current; if (e) { e.setOv(1, 1 / 1.9); e.pulse(FX_CX, FX_CY, 1050); } if (fxr.current) fxr.current.burst(); SND.burst(); },
     pocket: (hw: number, hh: number) => { if (fxr.current) fxr.current.pocket(hw, hh); } };
   const ctx: FrameCtx = { fx: fxCtl, light, reduced, card: props.card, unlock: () => { unlocked.current = true; }, next: () => api.current.go(idxRef.current + 1), replay: () => { setCardBack(false); cardPose.current = { ry: -LENS.yaw }; api.current.go(0); }, /* a new pose: the card still on screen as the frame leaves keeps writing to its old one */ expand: (r: DOMRect) => setFocus(r), focused: lifted, back: cardBack, setBack: setCardBack, pose: cardPose.current, hold: () => { if (!userPausedRef.current) toggle(); } };
   const nextFmt = FMTS[(FMTS.indexOf(fmt) + 1) % FMTS.length], ui = TOUCH && scale < 0.95 ? Math.min(2, 1 / scale) : 1;
@@ -1488,8 +1533,14 @@ function BuilderWrappedStory(props: ProtoProps) {
         <div data-ko="1" style={{ position: "absolute", left: M, right: M, top: 40, height: 16, zIndex: 2, display: "flex", justifyContent: "space-between", alignItems: "center" }}>{/* above the frame layer, which covers the stage */}
           <BrandMark light={light} />
           <span style={{ display: "flex", alignItems: "center", gap: 16, transform: ui !== 1 ? `scale(${ui})` : undefined, transformOrigin: "100% 50%" }}>
-            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
+            <button data-interactive="1" aria-label={`Switch to ${FMT_NAME[nextFmt]} view`} title={`Switch to ${FMT_NAME[nextFmt]}`} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); SND.tap(); setFmt(nextFmt); try { localStorage.setItem("bw-view", nextFmt); } catch (err) { /* storage off */ } }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}><FmtIcon f={nextFmt} c={col(light, 0.92)} /></button>
+            <button data-interactive="1" aria-label="Sound" aria-pressed={sound} title={sound ? "Sound on (M)" : "Sound off (M)"} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggleSound(); }}
+              style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>
+              <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4.25h2.25L6.5 1.5v9L3.25 7.75H1z" fill={col(light, 0.92)} />
+                {sound ? <path d="M8.4 4.1a2.7 2.7 0 0 1 0 3.8M9.9 2.6a4.8 4.8 0 0 1 0 6.8" stroke={col(light, 0.92)} strokeWidth={1.2} strokeLinecap="round" fill="none" />
+                  : <path d="M8.5 4.5l3 3M11.5 4.5l-3 3" stroke={col(light, 0.92)} strokeWidth={1.2} strokeLinecap="round" />}</svg>
+            </button>
             <button data-interactive="1" aria-label={userPaused ? "Play the story" : "Pause the story"} aria-pressed={userPaused} onClick={(e: { stopPropagation: () => void }) => { e.stopPropagation(); toggle(); }}
               style={{ all: "unset", cursor: "pointer", width: 32, height: 32, margin: -8, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 16 }}>
               <svg width={12} height={12} viewBox="0 0 12 12" aria-hidden="true">{userPaused ? <path d="M3 1.5 L10.5 6 L3 10.5 Z" fill={col(light, 0.92)} /> : <><rect x={2} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /><rect x={7} y={1.5} width={3} height={9} rx={1} fill={col(light, 0.92)} /></>}</svg>

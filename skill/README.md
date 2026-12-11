@@ -60,6 +60,7 @@ To keep it as a Claude Code skill, run `ln -s "$PWD/Builder-wrapped-skill/skill"
 - AI tools keep only so much history. Claude Code deletes sessions after 30 days unless you raise `cleanupPeriodDays` in `~/.claude/settings.json`, and the scan tells you when that applies.
 - The Last 30 days chapter (what your agents did, the models they ran on, the tokens they read) covers the same 30 days for every agent, because that's as far back as Claude Code keeps its detailed logs by default.
 - Cloud agents (Cursor's background agents, Codex cloud, Copilot's coding agent) keep most of their logs on their own servers. What they leave on your computer still counts, and so do their commits.
+- The story has quiet sound: a soft bed under it, and sounds that move as its pictures do. The page makes them itself, so there's nothing to download. Sound starts with your first press; the speaker button or M turns it off, and it stays off next time.
 
 ## Licence
 

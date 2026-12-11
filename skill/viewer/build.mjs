@@ -8,7 +8,7 @@ const R = path.dirname(fileURLToPath(import.meta.url));
 const src = (f) => fs.readFileSync(path.join(R, "src", f), "utf8");
 const body = src("proto.tsx").split("//@@BODY")[1].split("//@@END")[0];
 const gen = 'import { useState, useEffect, useLayoutEffect, useRef } from "react";\nimport type { ReactNode, CSSProperties } from "react";\nimport { createRoot } from "react-dom/client";\n'
-  + src("fonts.gen.ts") + src("cardfonts.gen.ts") + src("engine.ts") + body + src("entry.tsx");
+  + src("fonts.gen.ts") + src("cardfonts.gen.ts") + src("engine.ts") + src("sound.ts") + body + src("entry.tsx");
 fs.writeFileSync(path.join(R, "src/_app.gen.tsx"), gen);
 const r = await build({ entryPoints: [path.join(R, "src/_app.gen.tsx")], bundle: true, minify: true, format: "iife", jsx: "automatic", target: "es2019",
   define: { "process.env.NODE_ENV": '"production"' }, write: false, logLevel: "warning" });
