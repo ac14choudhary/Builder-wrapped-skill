@@ -202,7 +202,12 @@ function preflight() {
   say("Their changes, as options: other folders --roots ~/code,~/work · skip GitHub --github off · a calendar year --year 2026 · hide names --hide-names · their username --login <name> · leave out a repo --exclude <name> · sign in: see SKILL.md.");
 }
 
-// ---------- the page: the viewer plus one data file, so it opens straight from disk
+// ---------- the page: one file, the viewer with the data inside it, so it opens straight from disk.
+// One file, not three: a browser that opens a page in Downloads, Desktop or Documents on a Mac may read that file
+// alone, so the two scripts beside it were refused and the page said "No data yet".
+const SHELL_DATA = '<script src="wrapped-data.js"></script>', SHELL_APP = '<script src="app.js"></script>';
+// A script's text can't hold "</script" or "<!--", or the page ends the script there; as \x3C they mean the same in any string or pattern.
+const inline = (js) => js.replace(/<(\/script|!--)/gi, "\\x3C$1");
 function render() {
   const file = path.join(OUT, "wrapped.json");
   if (!exists(file)) { say(`No ${file} yet. Run the scan first.`); process.exit(1); }
@@ -223,9 +228,14 @@ function render() {
   const artFile = (a) => (typeof a === "string" && /^\w[\w.-]*\.(webp|png|jpe?g)$/i.test(a) ? path.join(SKILL, "viewer", "art", a) : null);
   const art = {}, MIME = { ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg" };
   for (const a of w.card.art || []) { const p = artFile(a); if (p && exists(p)) art[a] = `data:${MIME[path.extname(a).toLowerCase()] || "image/jpeg"};base64,${fs.readFileSync(p).toString("base64")}`; }
-  fs.writeFileSync(path.join(OUT, "wrapped-data.js"), `window.__BW__ = ${JSON.stringify({ story: w.story, card: w.card, art })};\n`);
-  for (const f of ["index.html", "app.js"]) fs.copyFileSync(path.join(SKILL, "viewer/dist", f), path.join(OUT, f));
+  const data = JSON.stringify({ story: w.story, card: w.card, art }).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  const shell = fs.readFileSync(path.join(SKILL, "viewer/dist/index.html"), "utf8");
+  if (!shell.includes(SHELL_DATA) || !shell.includes(SHELL_APP)) { say("viewer/dist/index.html has lost its two script tags. Get a fresh copy of the skill."); process.exit(1); }
+  const app = fs.readFileSync(path.join(SKILL, "viewer/dist/app.js"), "utf8");
+  // functions as the replacements: the code is full of "$", which a replacement string would read as patterns
   const page = path.join(OUT, "index.html");
+  fs.writeFileSync(page, shell.replace(SHELL_DATA, () => `<script>window.__BW__ = ${data};</script>`).replace(SHELL_APP, () => `<script>${inline(app)}</script>`));
+  for (const f of ["wrapped-data.js", "app.js"]) fs.rmSync(path.join(OUT, f), { force: true }); // left beside the page by an older render
   say(`Your Builder Wrapped: ${page}`);
   for (const l of review(w)) say(l);
   if (notes.length) { say("Notes on the words:"); for (const n of notes) say(`  - ${n}`); }

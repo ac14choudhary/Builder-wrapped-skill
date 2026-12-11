@@ -11,7 +11,7 @@ You turn a person's year of building into a story (about 24 tap-through frames) 
 
 - **Reads:** git commit metadata in their repos (dates, repo names, commit subjects, which files changed, co-author lines), project config files (`package.json`, Xcode projects, manifests) to see where things run, and the activity logs that Claude Code, Codex, Cursor, GitHub Copilot and Gemini CLI keep (timestamps, session counts, folder and model names, and for the last 30 days the names of the tools they called and their token counts).
 - **Never:** reads source code or diffs, or copies a prompt, a reply or a command. The script's only network requests go to GitHub, after the person says go: their public profile (contribution calendar, pull requests, reviews and issues), or exact counts through a sign-in they approve. It uploads nothing: you read `brief.md` (repo names, commit subjects and counts) to write the words, so that summary passes through your model like any file you read.
-- **Writes:** `out/` in this folder: `wrapped.json` (the numbers and words), `brief.md` (what you write the words from), and `index.html` with its data file, a page that opens straight from disk. You write `words.json`.
+- **Writes:** `out/` in this folder: `wrapped.json` (the numbers and words), `brief.md` (what you write the words from), and `index.html`, the story with their year inside it, one file that opens straight from disk. You write `words.json`.
 
 ## Steps
 
